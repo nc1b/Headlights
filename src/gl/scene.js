@@ -1,0 +1,63 @@
+// One picture: collects what there is to see and draws it in an order that spares weak graphics cards. Decides how much detail this computer can take.
+import { M, V, Dice, axesOf } from '../core/math.js';
+import { Gfx } from './gl.js';
+import { Frame } from './frame.js';
+import { LandView } from './land.js';
+import { PlantField, lodSteps } from './plantfield.js';
+import { Sky } from './sky.js';
+import { Env } from './env.js';
+import { CarView } from './cars.js';
+import { ThingView } from './things.js';
+import { BodyView } from './bodies.js';
+import { BitView } from './bits.js';
+import { GROUND_LAYERS, landOf, skyOf } from '../world/lands.js';
+
+/** Four levels of detail. small: how far grass and ferns reach, m; share: how many of them; see: share of the distance of the sky; ground: pixels of a ground picture; px: most pixels that are drawn, in millions. */
+export const TIERS = [
+  { name: 'Low', small: 15, share: .22, see: .72, ground: 128, px: .42, edges: false, defs: '#define AIRSTEPS 1\n#define MINLAYER 16\n' },
+  { name: 'Medium', small: 26, share: .45, see: .85, ground: 256, px: .95, edges: false, defs: '#define AIRSTEPS 2\n#define MINLAYER 6\n#define AIRPIX\n' },
+  { name: 'High', small: 38, share: .75, see: 1, ground: 512, px: 2.1, edges: true, shadow: 1024, defs: '#define AIRSTEPS 3\n#define MINLAYER 3\n#define AIRPIX\n#define BUMP\n#define FINE\n' },
+  { name: 'Ultra', small: 52, share: 1, see: 1.15, ground: 512, px: 4.2, edges: true, shadow: 2048, defs: '#define AIRSTEPS 4\n#define MINLAYER 2\n#define AIRPIX\n#define BUMP\n#define FINE\n#define SOFT\n' },
+];
+
+export class Scene {
+  constructor(canvas, packs, tier) {
+    this.canvas = canvas; this.packs = packs; this.tier = tier; this.T = TIERS[tier]; const g = this.gfx = new Gfx(canvas, this.T.edges), gl = g.gl; this.frame = new Frame(g); this.pictures = this.paint(); this.land = new LandView(g, this.pictures); this.plants = new PlantField(g, packs.plants, this.pictures); this.sky = new Sky(g, this.pictures); this.cars = new CarView(g, packs.cars, this.pictures); this.env = new Env(g, [32, 64, 128, 256][tier]); this.things = new ThingView(g, this.pictures); this.bodies = new BodyView(g, packs.people, packs.monsters, { faces: packs.faces, hair: packs.hair }, this.pictures); this.bits = new BitView(g); this.extras = [this.things, this.bodies, this.cars, this.bits];
+    this.noShadow = g.texture(4, 4, { depth: true }); if (this.T.shadow) { const n = this.T.shadow; this.shadowTex = g.texture(n, n, { depth: true }); this.shadowFbo = g.target([], this.shadowTex); } this.shadowM = M.make(); this.scale = 1; this.lost = false; for (const x of [this.land, this.plants, this.sky, ...this.extras]) x.compile(this.T.defs + (this.glows ? '#define GLOW\n' : ''));
+    gl.clearColor(0, 0, 0, 1); this.stats = {};
+  }
+  paint() {
+    const g = this.gfx, n = this.T.ground, P = this.packs, k = P.ground.width, ground = g.texture(n, n, { srgb: true, mips: true, repeat: true, layers: GROUND_LAYERS, aniso: [1, 2, 4, 8][this.tier] }), c = document.createElement('canvas'); c.width = c.height = n;
+    if (P.groundBytes) { // alpha is a height, not see-through: that's why the picture is taken apart by hand and not by a canvas
+      const f = k / n, src = P.groundBytes, d = new Uint8Array(n * n * 4); for (let l = 0; l < GROUND_LAYERS; l++) { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let q = 0; q < 4; q++) { let s = 0; for (let j = 0; j < f; j++) for (let i = 0; i < f; i++) s += src[((l * k + y * f + j) * k + x * f + i) * 4 + q]; d[(y * n + x) * 4 + q] = s / (f * f); } g.fill(ground, d, n, n, l); }
+    } g.shrink(ground);
+    const m = 256, noise = g.texture(m, m, { mips: true, repeat: true }); g.fill(noise, clouds(m), m, m); g.shrink(noise); const road = g.texture(P.road.width, P.road.height, { mips: true, repeat: true, aniso: 4 }); g.fill(road, P.road); g.shrink(road); return { ground, noise, road };
+  }
+  /** Another world. */
+  open(ground, things) { this.ground = ground; this.things.open(things); this.world = ground.world; this.look = landOf(this.world); this.air = skyOf(this.world); this.land.open(ground); this.plants.open(ground, this.tier); this.see = Math.min(this.air.see * this.T.see * (this.world.see ?? 1), 420); }
+  /** Pixels of the canvas for its size on the page; returns true if it changed. */
+  fit() { const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2), w0 = Math.max(1, c.clientWidth), h0 = Math.max(1, c.clientHeight), k = Math.min(dpr, Math.sqrt(this.T.px * 1e6 / (w0 * h0))) * this.scale, w = Math.max(160, Math.round(w0 * k)), h = Math.max(90, Math.round(h0 * k)); if (c.width === w && c.height === h) return false; c.width = w; c.height = h; return true; }
+
+  /** mirror: the place whose surroundings the paint shows, sides: how many of its six sides are taken anew. cam: eye, fwd, up, fov, near. lamps: [{ p, fwd, right, col, reach, high, bulb, shadow }]. flash: 0..1 lightning. */
+  render(cam, lamps, time, dt, { flash = 0, bolt = null, move = [0, 0, 0], budget = 5, clear = 1, hush = 0, mirror = null, sides = 1 } = {}) {
+    const g = this.gfx, gl = g.gl, F = this.frame, S = this.air, L = this.look, W = this.world; if (gl.isContextLost()) return; g.draws = g.tris = 0; this.fit(); const w = this.canvas.width, h = this.canvas.height, see = this.see;
+    const [el, az, sun] = S.sun, a = el * Math.PI / 180, b = az * Math.PI / 180, sd = [Math.sin(b) * Math.cos(a), Math.cos(b) * Math.cos(a), Math.sin(a)], murk = (L.murk ?? 1) * (W.fog ?? 1), white = L.snow ? 1.35 : 1, f = flash;
+    const own = lamps.filter((l) => l.shadow), byLamp = !!S.dark && own.length > 0 && S.sun[2][0] < .5, shadows = !this.T.shadow ? 0 : byLamp ? 2 : S.sun[2][0] > .5 ? 1 : 0;
+    const light = (sh) => (Fr) => { Fr.light({ up: S.up.map((x, i) => (x * white + f * [.5, .6, .9][i])), down: S.down.map((x, i) => x * (L.snow ? 2.6 : 1) + f * [.05, .06, .09][i]), exposure: S.exposure * (W.bright ?? 1), wet: W.wet ?? 0, sunDir: sd, sunCol: sun, snow: L.snow ?? (W.snowing ? .5 : 0), fogCol: S.fog[1].map((x, i) => x * white + f * [.10, .12, .19][i]), fogSun: S.fog[2], fog: S.fog[0] * murk, low: S.low ?? 0, air: (S.dark ? 1 : .15) * Math.min(.0024, S.fog[0] * murk * .062 + .00012) * (1 - hush), wind: S.wind ?? .3, see, water: L.water ?? Fr.eye[2] - 3, shadows: sh }); for (const l of lamps) Fr.lamp(l.p, l.fwd, l.right, l.col, l.reach, l); };
+    if (mirror) this.env.take(this, mirror, { time, set: light(0) }, sides); F.look(cam.eye, cam.fwd, cam.up, cam.fov, w / h, cam.near ?? .1, see * 1.6 + 40, time); light(shadows)(F);
+    const tiles = this.land.plan(F, see, this.tier, budget); this.growing = this.plants.grow(tiles, F.eye, this.T.small, this.T.share, budget); const steps = lodSteps(this.tier); this.plants.sort(F, tiles, steps, this.T.small, see);
+    if (shadows) this.cast(shadows, own, sd); else g.bind('uShadowMap', this.noShadow); F.upload(this.tier); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); g.state(0, '', true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); if (shadows) g.bind('uShadowMap', this.shadowTex);
+    for (const x of this.extras) x.solid?.(F, this); this.plants.draw(F, this.T.small, see); this.land.draw(F, tiles, clear); this.sky.draw(F, S, bolt, L.snow && S.dark ? .8 : L.glow && S.dark ? .5 : 0); this.land.drawRoads(F, see, clear); for (const x of this.extras) x.glass?.(F, this); const snow = !!(L.snow || W.snowing); this.sky.fall(L.char && !S.rain ? .35 : S.rain ?? (L.snow && W.snowing !== 0 ? .55 : 0), snow || (L.char && !S.rain), move, this.tier); for (const x of this.extras) x.light?.(F, this); g.state(0, '', true); gl.bindVertexArray(null); this.stats = { draws: g.draws, tris: Math.round(g.tris), tiles: tiles.length, plants: this.plants.count, left: this.land.left + this.growing };
+  }
+  cast(kind, own, sun) { // what the lamps, or the sun, can't reach
+    const g = this.gfx, gl = g.gl, F = this.frame, e = F.eye, m = this.shadowM, v = M.make(), p = M.make(), n = this.T.shadow; let at;
+    if (kind === 2) { const l = own[0], q = own[1] ?? own[0], mid = V.mul(V.add(l.p, q.p), .5), [x, y, z] = axesOf(l.fwd, [0, 0, 1]); at = V.sub(mid, e); M.view(v, x, y, z); M.lens(p, 1.25, 1.35, .9, 95); }
+    else { const R = 46, ahead = [F.axes[1][0], F.axes[1][1], 0], k = Math.hypot(ahead[0], ahead[1]) || 1, c = [ahead[0] / k * R * .62, ahead[1] / k * R * .62, -1], t = R * 2 / n; const [x, y, z] = axesOf(V.mul(sun, -1), [0, 0, 1]); const w = V.add(c, e), sx = Math.round(V.dot(w, x) / t) * t - V.dot(w, x), sz = Math.round(V.dot(w, z) / t) * t - V.dot(w, z); at = V.add(V.add(c, V.add(V.mul(x, sx), V.mul(z, sz))), V.mul(sun, 70)); M.view(v, x, y, z); M.flat(p, R, R, 1, 160); }
+    M.mul(m, p, v); const o = V.mul(at, -1), t = M.make(); t[12] = o[0]; t[13] = o[1]; t[14] = o[2]; M.mul(m, m, t); F.shadow(m); F.upload(this.tier); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, n, n); g.state(0, '', true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4); g.bind('uShadowMap', this.noShadow); this.plants.cast(kind === 2 ? 70 : 60); for (const x of this.extras) x.cast?.(F, this, kind); gl.disable(gl.POLYGON_OFFSET_FILL);
+  }
+}
+/** Four kinds of smooth noise that fit together at the edges. */
+function clouds(m) {
+  const out = new Uint8Array(m * m * 4), d = new Dice(5, 5); for (let q = 0; q < 4; q++) { const sum = new Float32Array(m * m); let amp = 1; for (let o = 0; o < 5; o++) { const c = (4 + q) << o, g = new Float32Array(c * c); for (let i = 0; i < g.length; i++) g[i] = d.next(); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const a = x * c / m, b = y * c / m, i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v), G = (p, r) => g[((j + r) % c) * c + (i + p) % c]; sum[y * m + x] += amp * ((G(0, 0) * (1 - s) + G(1, 0) * s) * (1 - t) + (G(0, 1) * (1 - s) + G(1, 1) * s) * t); } amp *= .55; }
+    let lo = 1e9, hi = -1e9; for (const v of sum) { lo = Math.min(lo, v); hi = Math.max(hi, v); } for (let i = 0; i < m * m; i++) out[i * 4 + q] = (sum[i] - lo) / (hi - lo) * 255; } return out;
+}

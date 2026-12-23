@@ -1,0 +1,197 @@
+"""From a car's numbers (cars.py) to triangles: parts are cut out of one solid body, thinned out, shaded and packed.   <blender python> tools/cars/build.py [names] [--look folder]   -> assets/cars.bin"""
+import sys, pathlib, json, gzip, struct, time
+import numpy as np
+import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from solid import *
+
+MATS = ['paint', 'trim', 'glass', 'black', 'chrome', 'head', 'tail', 'turn', 'white', 'inside', 'seat', 'grille', 'under', 'lamp', 'plate', 'sign', 'wood', 'cloth']; M = {n: i for i, n in enumerate(MATS)}
+st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+
+
+def loft(shape):
+    """A body from three outlines: side view, how wide it is along its length, and its cross section (x measured from the widest place). crown bends the top, bow the nose and the tail."""
+    S, w, C = poly(shape['side']), curve(shape['width']), poly(shape['sect']); W = max(p[0] for p in shape['sect']); k, crown, bf, br, mid = shape.get('round', .05), shape.get('crown', .05), shape.get('bow', .06), shape.get('tail', .04), shape.get('mid', 0)
+    def f(x, y, z):
+        q = x * x; yy = y + q * (bf * st(mid, mid + 1, y) - br * st(mid, mid - 1, y)); a = S(yy, z + crown * q); b = C(np.abs(x) + W - w(y), z); return smax(a, b, k)
+    return f
+
+
+class Part:
+    def __init__(self, mat, f, lo, hi, tris, step=.012, mirror=True, keep=None, rules=()): self.__dict__.update(locals())
+
+
+def body(c):
+    """All parts of a car."""
+    low = loft(c['low']); solid = low; parts = []; add = lambda *a, **k: parts.append(Part(*a, **k)); L0, L1, W, H = c['box']; big = ([0, L0, .05], [W + .12, L1, H + .1])
+    if 'cab' in c: solid = either(low, loft(c['cab']), k=c.get('blend', .03))
+    for w in c['wheels']: # lips over the wheels
+        y, z, r, x = w['y'], w['r'], w['r'], w['x']; lip = c.get('lip')
+        if lip: solid = either(solid, both(rod('x', y, z + lip.get('up', 0), 0, x + w['w'] / 2 + lip['out'], r + lip['big'], .03), above(z - .06), k=.02), k=lip.get('soft', .06))
+    for f in c.get('add', []): solid = either(solid, f, k=.02)
+    for f in c.get('cut', []): solid = less(solid, f, k=.01)
+    solid = memo(solid); shell = solid; y0, y1, z0 = c['cabin']; hollow = both(grow(solid, -.045), ahead(y0), behind(y1), above(z0)); shell = less(shell, hollow)
+    for w in c['wheels']: shell = less(shell, rod('x', w['y'], w['r'] + .01, w['x'] - w['w'] / 2 - .10, 3, w['r'] + c.get('gap', .045)))
+    skin = lambda d, reg: both(grow(solid, d), reg) # what the body looks like d further out, inside a region
+    on = lambda d: (lambda P: np.abs(solid(*P.T) - d) < .004) # only the outer face of such a skin
+    for reg in c.get('windows', []): # pane, and the hole for it
+        hole = both(reg, less(grow(solid, .02), grow(solid, -.10))); shell = less(shell, hole); add('glass', skin(-.012, grow(reg, .012)), *big, 300, step=.014, keep=on(-.012))
+        if c.get('frames'): add(c['frames'], skin(.004, less(grow(reg, .014), grow(reg, .001))), *big, 200, step=.010)
+    for mat, reg, deep, n in c.get('set', []): # lamps, grilles: sunk (deep < 0) or standing out
+        if deep < 0: shell = less(shell, both(reg, less(grow(solid, .03), grow(solid, deep))))
+        add(mat, skin(deep if deep > 0 else deep + .001, grow(reg, 0 if deep > 0 else .003)), *big, n, step=.006 if n <= 200 else .010, keep=on(deep if deep > 0 else deep + .001) if deep < 0 else None)
+    rules = [(lambda P, N: solid(*P.T) < -.02, 'inside')] + [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x'])))(w), 'under') for w in c['wheels']] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
+    parts.insert(0, Part('paint', shell, *big, max(c.get('tris', 0), 7600), step=c.get('step', .0125) * .94, rules=rules))
+    for p in c.get('parts', []): add(p[0], p[1], *(p[2] if p[2] else big), p[3], **(p[4] if len(p) > 4 else {}))
+    return parts, solid
+
+
+def thin(P, T, want):
+    T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 2] != T[:, 0])] # Blender never comes back from corners that fall together, or from the same triangle twice
+    if len(T): T = T[np.unique(np.sort(T, 1), axis=0, return_index=True)[1]]
+    if len(T) <= want or not len(T): return P, T
+    u, inv = np.unique(T, return_inverse=True); P, T = P[u], inv.reshape(-1, 3); m = bpy.data.meshes.new('m'); m.from_pydata(P.tolist(), [], T.tolist()); m.validate(); o = bpy.data.objects.new('o', m); bpy.context.scene.collection.objects.link(o); d = o.modifiers.new('d', 'DECIMATE'); d.ratio = want / len(T); d.use_collapse_triangulate = True; e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); q = e.to_mesh(); q.calc_loop_triangles()
+    co = np.zeros(len(q.vertices) * 3, np.float32); q.vertices.foreach_get('co', co); t = np.zeros(len(q.loop_triangles) * 3, np.int32); q.loop_triangles.foreach_get('vertices', t); e.to_mesh_clear(); bpy.data.objects.remove(o); bpy.data.meshes.remove(m); return co.reshape(-1, 3).astype(float), t.reshape(-1, 3)
+
+
+def corners(P, T, f, mats): # normals from the formula, taken a little inside each triangle, so that edges stay sharp; corners that agree become one
+    if not len(T): return [np.zeros((0, 3))] * 2 + [np.zeros(0, int), np.zeros((0, 3), int)]
+    a, b, c = (P[T[:, k]] for k in range(3)); fn = np.cross(b - a, c - a); fn /= np.linalg.norm(fn, axis=1)[:, None] + 1e-12; mid = (a + b + c) / 3; key, out_p, out_n, out_m = {}, [], [], []; ix = np.zeros((len(T), 3), int)
+    N = np.zeros((len(T), 3, 3))
+    for k in range(3): q = P[T[:, k]] * .8 + mid * .2; g = gradient(f, q, 2e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-12; bad = (g * fn).sum(1) < .55; g[bad] = fn[bad]; mid0 = (np.abs(P[T[:, k], 0]) < 2e-3) & (np.abs(g[:, 0]) < .35); g[mid0, 0] = 0; g /= np.linalg.norm(g, axis=1)[:, None] + 1e-12; N[:, k] = g
+    for i in range(len(T)):
+        for k in range(3):
+            v, n, m = T[i, k], N[i, k], mats[i]; l = key.setdefault((v, m), []); hit = next((j for j in l if out_n[j] @ n / (np.linalg.norm(out_n[j]) + 1e-12) > .88), None)
+            if hit is None: hit = len(out_p); out_p.append(P[v]); out_n.append(n.copy()); out_m.append(m); l.append(hit)
+            else: out_n[hit] = out_n[hit] + n
+            ix[i, k] = hit
+    Nn = np.array(out_n); return np.array(out_p), Nn / (np.linalg.norm(Nn, axis=1)[:, None] + 1e-12), np.array(out_m), ix
+
+
+def shade(P, N, bvh, rays=40, far=1.4): # how much sky a corner sees past the rest of the car and the road
+    k = np.arange(rays) + .5; ph = np.arccos(np.sqrt(1 - k / rays)); th = np.pi * (1 + 5 ** .5) * k; D = np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1); out = np.ones(len(P))
+    for i, (p, n) in enumerate(zip(P, N)):
+        a = np.cross(n, [0, 0, 1] if abs(n[2]) < .9 else [1, 0, 0]); a /= np.linalg.norm(a) + 1e-9; b = np.cross(n, a); V = D @ np.stack([a, b, n]); o = p + n * .012; s = 0.
+        for v in V:
+            h = bvh.ray_cast(Vector(o), Vector(v), far); d = h[3] if h[0] is not None else 9; g = -o[2] / v[2] if v[2] < -1e-3 else 9; s += 1 if d > far and g > far else (min(d, far) / far) ** 1.3 * .5 if d < g else .35 * min(1, g / .9)
+        out[i] = s / rays
+    return out
+
+
+def make(c, look=None):
+    t0 = time.time(); bpy.ops.wm.read_factory_settings(use_empty=True); parts, solid = body(c); raw = []
+    for p in parts:
+        t1 = time.time(); P, T = mesh(p.f, p.lo, p.hi, p.step, p.mirror, p.keep); print(f'   {p.mat:<8} {len(T):>7} {time.time() - t1:.1f} s', flush=True) if time.time() - t1 > 1.5 else None
+        if not len(T): print('   nothing left of a', p.mat); continue
+        big_ = len(P) >= 60000; P, T = thin(P, T, max(p.tris, 60))
+        if big_: mid = np.abs(P[:, 0]) < 1e-6; P = snap(p.f, P, p.step); P[mid & p.mirror, 0] = 0
+        a, b, d = (P[T[:, k]] for k in range(3)); fn = np.cross(b - a, d - a); ar = np.linalg.norm(fn, axis=1); T, fn, ar = T[ar > 1e-9], fn[ar > 1e-9], ar[ar > 1e-9]; fn = fn / ar[:, None]; mid = P[T].mean(1); g = gradient(p.f, mid); flip = (g * fn).sum(1) < -.2; T[flip] = T[flip][:, ::-1]; fn[flip] *= -1
+        m = np.full(len(T), M[p.mat]); done = np.zeros(len(T), bool)
+        for cond, name in p.rules: hit = cond(mid, fn) & ~done; m[hit] = M[name]; done |= hit
+        raw.append(corners(P, T, p.f, m))
+    P = np.concatenate([r[0] for r in raw]); N = np.concatenate([r[1] for r in raw]); m = np.concatenate([r[2] for r in raw]); off = np.cumsum([0] + [len(r[0]) for r in raw]); T = np.concatenate([r[3] + o for r, o in zip(raw, off)])
+    opaque = T[m[T[:, 0]] != M['glass']]; bp, bt = [tuple(p) for p in P], [tuple(map(int, t)) for t in opaque]
+    for w in c['wheels']: # wheels keep the light out of their arches
+        n0 = len(bp); s = 14
+        for x in (w['x'] - w['w'] / 2, w['x'] + w['w'] / 2):
+            for sg in (-1, 1): bp += [(sg * x, w['y'] + np.cos(k / s * 2 * np.pi) * w['r'], w['r'] + np.sin(k / s * 2 * np.pi) * w['r']) for k in range(s)]
+        for q in range(4): bt += [(n0 + q * s, n0 + q * s + k, n0 + q * s + k + 1) for k in range(1, s - 1)]
+    A = shade(P, N, BVHTree.FromPolygons(bp, bt)); A[m == M['glass']] = 1; o = {'P': P, 'N': N, 'm': m, 'A': A, 'T': T}; print(f"{c['name']:<14} {len(T)} triangles, {len(P)} corners, {time.time() - t0:.0f} s"); return o
+
+
+def far(o, share): # farther away: fewer triangles, everything small goes
+    keep = ~np.isin(o['m'][o['T'][:, 0]], [M['seat'], M['turn'], M['white'], M['plate'], M['cloth']]); T = o['T'][keep]; key = np.round(o['P'] * 2000).astype(int); u, inv = np.unique(np.concatenate([key, o['m'][:, None]], 1), axis=0, return_inverse=True); inv = inv.ravel(); P = np.zeros((len(u), 3)); P[inv] = o['P']; m = np.zeros(len(u), int); m[inv] = o['m']; Q, R = thin(P, inv[T], int(len(T) * share))
+    a, b, c = (Q[R[:, k]] for k in range(3)); fn = np.cross(b - a, c - a); l = np.linalg.norm(fn, axis=1); R, fn = R[l > 1e-9], (fn / (l[:, None] + 1e-12))[l > 1e-9]; mid = Q[R].mean(1); src = o['P'][o['T']].mean(1); sn = np.cross(o['P'][o['T'][:, 1]] - o['P'][o['T'][:, 0]], o['P'][o['T'][:, 2]] - o['P'][o['T'][:, 0]]); sn /= np.linalg.norm(sn, axis=1)[:, None] + 1e-12
+    from scipy.spatial import cKDTree
+    near = cKDTree(np.concatenate([src, sn * .25], 1)).query(np.concatenate([mid, fn * .25], 1))[1]; tm = o['m'][o['T'][near, 0]]; tree = cKDTree(np.concatenate([o['P'], o['N'] * .3], 1)); key, OP, ON, OM, OA = {}, [], [], [], []; ix = np.zeros_like(R)
+    J = tree.query(np.concatenate([Q[R].reshape(-1, 3), np.repeat(fn, 3, 0) * .3], 1))[1].reshape(-1, 3)
+    for i in range(len(R)):
+        for k in range(3):
+            v, j = R[i, k], J[i, k]; n = o['N'][j]; n = fn[i] if n @ fn[i] < .3 else n; q = (v, tm[i], tuple(np.round(n * 3).astype(int)))
+            if q not in key: key[q] = len(OP); OP.append(Q[v]); ON.append(n); OM.append(tm[i]); OA.append(o['A'][j])
+            ix[i, k] = key[q]
+    return {'P': np.array(OP), 'N': np.array(ON), 'm': np.array(OM), 'A': np.array(OA), 'T': ix}
+
+
+def rows(o, scale): # 12 bytes: place, material, shade, normal
+    n = len(o['P']); b = np.zeros((n, 12), np.uint8); b[:, 0:6] = np.round(o['P'] / scale * 32767).astype('<i2').view(np.uint8).reshape(n, 6); b[:, 6] = o['m']; b[:, 7] = np.round(np.clip(o['A'], 0, 1) * 255); b[:, 8:11] = np.round(o['N'] * 127).astype(np.int8).view(np.uint8); return b
+
+
+def order(o): # by material (glass last), corners in order of first use
+    t = o['m'][o['T'][:, 0]]; r = np.argsort(np.where(t == M['glass'], 99, t), kind='stable'); T = o['T'][r]; seen, first = {}, []
+    for v in T.ravel():
+        if v not in seen: seen[v] = len(first); first.append(v)
+    f = np.array(first); return {k: o[k][f] for k in 'PNmA'} | {'T': np.vectorize(seen.get)(T)}, int((t != M['glass']).sum())
+
+
+def hpk(path, meta, vb, ib): # same file format as tools/convert/hpk.mjs
+    n = len(vb); d = np.diff(vb.astype(np.int16), axis=0, prepend=np.zeros((1, vb.shape[1]), np.int16)).astype(np.uint8).T.tobytes(); top, out = 0, np.zeros(len(ib), np.uint32)
+    for i, v in enumerate(ib): out[i] = top - v; top += v == top
+    e = out.astype('<u4').view(np.uint8).reshape(-1, 4).T.tobytes(); h = json.dumps({'meta': meta, 'arrays': {'vb': {'type': 'u8', 'at': 0, 'bytes': len(d), 'stride': vb.shape[1]}, 'ib': {'type': 'u32', 'at': len(d), 'bytes': len(e), 'index': 1}}}, separators=(',', ':')).encode(); path.write_bytes(gzip.compress(b'HPK1' + struct.pack('<I', len(h)) + h + d + e, 9, mtime=0))
+
+
+COLOUR = {'paint': (.32, .02, .02), 'trim': (.7, .7, .7), 'glass': (.02, .03, .035), 'black': (.018, .018, .02), 'chrome': (.75, .75, .77), 'head': (.8, .8, .75), 'tail': (.35, .01, .01), 'turn': (.6, .2, .01), 'white': (.7, .7, .7), 'inside': (.03, .03, .032), 'seat': (.05, .045, .04), 'grille': (.012, .012, .013), 'under': (.012, .012, .012), 'lamp': (.8, .75, .55), 'plate': (.6, .6, .55), 'sign': (.7, .5, .05), 'wood': (.16, .07, .025), 'cloth': (.25, .22, .16)}
+
+
+def picture(o, c, path, views=((38, 14), (218, 18)), size=(720, 400)):
+    """A quick look, with Cycles."""
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 20; sc.cycles.use_denoising = True; sc.render.resolution_x, sc.render.resolution_y = size; sc.view_settings.view_transform = 'AgX'
+    w = bpy.data.worlds.new('w'); w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.55, .62, .72, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .75; sc.world = w; sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sun.data.energy = 3; sun.data.angle = .1; sun.rotation_euler = (.7, .2, .9); sc.collection.objects.link(sun); mats = []
+    for n in MATS:
+        m = bpy.data.materials.new(n); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; col = c.get('look', COLOUR['paint']) if n == 'paint' else COLOUR[n]; b.inputs['Base Color'].default_value = (*col, 1); b.inputs['Roughness'].default_value = {'paint': .3, 'glass': .03, 'chrome': .12, 'head': .1, 'tail': .15}.get(n, .55); b.inputs['Metallic'].default_value = 1 if n == 'chrome' else 0; b.inputs['Coat Weight'].default_value = 1 if n == 'paint' else 0
+        if n == 'glass': b.inputs['Alpha'].default_value = .55
+        mats.append(m)
+    def put(P, T, N, mi):
+        me = bpy.data.meshes.new('c'); me.from_pydata(P.tolist(), [], T.tolist()); [me.materials.append(m) for m in mats]; me.polygons.foreach_set('material_index', mi.astype(np.int32)); me.polygons.foreach_set('use_smooth', [True] * len(T)); me.normals_split_custom_set(N[T].reshape(-1, 3).tolist()); ob = bpy.data.objects.new('c', me); sc.collection.objects.link(ob)
+    put(o['P'], o['T'], o['N'], o['m'][o['T'][:, 0]])
+    for wh in c['wheels']:
+        for sg in (-1, 1): bpy.ops.mesh.primitive_cylinder_add(radius=wh['r'], depth=wh['w'], location=(sg * wh['x'], wh['y'], wh['r']), rotation=(0, np.pi / 2, 0), vertices=48); bpy.context.object.data.materials.append(mats[M['black']]); bpy.ops.mesh.primitive_cylinder_add(radius=wh['r'] * .66, depth=wh['w'] + .01, location=(sg * wh['x'], wh['y'], wh['r']), rotation=(0, np.pi / 2, 0), vertices=32); bpy.context.object.data.materials.append(mats[M['chrome']])
+    bpy.ops.mesh.primitive_plane_add(size=60); g = bpy.data.materials.new('g'); g.use_nodes = True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.13, .13, .13, 1); bpy.context.object.data.materials.append(g); cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); cam.data.lens = 50; sc.collection.objects.link(cam); sc.camera = cam; long = c['box'][1] - c['box'][0]
+    for i, (az, el) in enumerate(views): a, e = np.radians(az), np.radians(el); d = long * 1.72 + .4; m = Vector((0, 0, .32 * c['box'][3])); cam.location = m + Vector((np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e))) * d; cam.rotation_euler = (m - cam.location).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = f'{path}_{i}.png'; bpy.ops.render.render(write_still=True)
+
+
+def rim(name, f, look=None):
+    """One rim, two parts: painted face with its bed, and the bright middle."""
+    from wheels import barrel
+    face, mid = f(); bed = barrel(); out = []
+    for g, mat, n, step in ((bed, 'trim', 700, .024), (face, 'trim', 1500 if name in ('Wire', 'Mesh', 'Turbine') else 900, .0165 if name in ('Wire', 'Mesh') else .02), (mid, 'chrome', 420, .012)):
+        P, T = mesh(g, [-.4, -1.05, -1.05], [.7, 1.05, 1.05], step, mirror=False); P, T = thin(P, T, n); a, b, d = (P[T[:, k]] for k in range(3)); fn = np.cross(b - a, d - a); ar = np.linalg.norm(fn, axis=1); T, fn = T[ar > 1e-9], fn[ar > 1e-9]; g0 = gradient(g, P[T].mean(1)); flip = (g0 * fn).sum(1) < 0; T[flip] = T[flip][:, ::-1]; out.append(corners(P, T, g, np.full(len(T), M[mat])))
+    P = np.concatenate([r[0] for r in out]); N = np.concatenate([r[1] for r in out]); m = np.concatenate([r[2] for r in out]); off = np.cumsum([0] + [len(r[0]) for r in out]); T = np.concatenate([r[3] + o for r, o in zip(out, off)]); bvh = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(map(int, t)) for t in T]); A = np.ones(len(P)); k = np.arange(40) + .5; ph = np.arccos(np.sqrt(1 - k / 40)); th = np.pi * (1 + 5 ** .5) * k; D = np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1)
+    for i, (p, n) in enumerate(zip(P, N)):
+        a = np.cross(n, [0, 0, 1] if abs(n[2]) < .9 else [1, 0, 0]); a /= np.linalg.norm(a) + 1e-9; V = D @ np.stack([a, np.cross(n, a), n]); s = 0.
+        for v in V: h = bvh.ray_cast(Vector(p + n * .01), Vector(v), 1.5); s += 1 if h[0] is None else min(1, h[3]) * .4
+        A[i] = s / 40
+    print(f'rim {name:<10} {len(T)} triangles', flush=True); return {'P': P, 'N': N, 'm': m, 'A': A, 'T': T}
+
+
+def write(folder, out):
+    """Everything that is there in `folder` -> one file."""
+    from cars import CARS
+    from wheels import RIMS
+    vb, ib, meta, nv = [], [], {'mats': MATS, 'cars': {}, 'rims': {}}, 0; at = lambda: sum(len(i) for i in ib)
+    def put(o, scale):
+        nonlocal nv
+        q, solid_ = order(o); a = at(); vb.append(rows(q, scale)); ib.append((q['T'] + nv).ravel()); nv += len(q['P']); return [a, solid_ * 3, (len(q['T']) - solid_) * 3]
+    for c in CARS:
+        f = pathlib.Path(folder) / f"{c['name']}.npz"
+        if not f.exists(): continue
+        z = np.load(f); L = [{k: z[f'{k}{i}'] for k in 'PNmAT'} for i in range(3)]; scale = float(np.abs(L[0]['P']).max()) * 1.001; meta['cars'][c['name']] = {'scale': scale, 'box': c['box'], 'wheels': c['wheels'], 'at': c['at'], 'lods': [put(o, scale) for o in L], 'marks': c.get('marks', {}), 'spots': c.get('spots', {})}
+    for name, _ in RIMS:
+        f = pathlib.Path(folder) / f'rim_{name}.npz'
+        if f.exists(): z = np.load(f); L = [{k: z[f'{k}{i}'] for k in 'PNmAT'} for i in range(2)]; scale = float(np.abs(L[0]['P']).max()) * 1.001; meta['rims'][name] = {'scale': scale, 'lods': [put(o, scale) for o in L]}
+    hpk(pathlib.Path(out), meta, np.concatenate(vb), np.concatenate(ib)); print(out, round(pathlib.Path(out).stat().st_size / 1e6, 2), 'MB', list(meta['cars']), list(meta['rims']))
+
+
+if __name__ == '__main__': # build.py --to folder [names] | --rims folder [names] | --pack folder file
+    from cars import CARS
+    from wheels import RIMS
+    mode, folder, names = sys.argv[1], sys.argv[2], sys.argv[3:]
+    if mode == '--pack': write(folder, names[0])
+    elif mode == '--rims': [np.savez_compressed(f'{folder}/rim_{n}.npz', **{f'{k}{i}': v for i, l in enumerate((lambda o: [o, far(o, .22)])(rim(n, f))) for k, v in l.items()}) for n, f in RIMS if not names or n in names]
+    else:
+        for c in CARS:
+            if names and c['name'] not in names: continue
+            o = make(c); L = [o, far(o, .30), far(o, .08)]; np.savez_compressed(f"{folder}/{c['name']}.npz", **{f'{k}{i}': v for i, l in enumerate(L) for k, v in l.items()})
+            if mode == '--look': picture(o, c, f"{folder}/{c['name']}")

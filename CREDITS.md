@@ -1,0 +1,45 @@
+# Credits
+
+**Headlights** is a remake of [RallyBench](https://github.com/matthewthedude/rallybench) ("Trollvei 84") by [@matthewabides](https://x.com/matthewabides). The idea, the road of world kind 0, the physics that the driving started from, the forest and the VARG R4 are theirs. Thank you!
+
+## What comes from RallyBench, and what was changed
+
+* **Code, MIT licence.** Tyres, suspension, engine and the computer driver began as RallyBench's TypeScript. They were rewritten in JavaScript and extended: clutch and gear stick, stalling, front- and rear-wheel drive, water, snow, sand, bumps, cars that push each other. The notice is below and in `licenses/rallybench-MIT.txt`.
+* **Models and pictures, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).** "Trollvei 84 by @matthewabides", https://github.com/matthewthedude/rallybench. Trees, ferns, grass, stones, bark, six kinds of forest floor, the tarmac, the line of the road and the VARG R4 were thinned out, repacked, recoloured and mixed with other things.
+
+## Scans: Poly Haven
+
+From [Poly Haven](https://polyhaven.com), public domain (CC0). Every page there names the people who made the scan. Thank you!
+
+* Through RallyBench: leaves_forest_ground, forrest_ground_01, forest_leaves_02, brown_mud_rocks_01, rocky_gravel, pine_bark, knotted_pine_bark, bark_brown_02, mossy_rock
+* New here: snow_02, red_sand, cracked_red_ground, burned_ground_01, rock_face_03, concrete_pavement_02, farm_soil, withered_grass, red_laterite_soil_stones
+
+## People: MakeHuman
+
+Bodies, faces, hair and clothes were made from the free models of the [MakeHuman community](http://www.makehumancommunity.org), public domain (CC0). They were thinned out, dressed, coloured and given simpler bones by `tools/people/make.py`.
+
+## Made for this game
+
+Twelve of the thirteen cars, all rims, the monsters, hats, houses, signs, cactus, corn and mushrooms are made by the scripts in `tools/`. All brands, names and number plates are invented; if one of them exists, that is chance. Every sound and the music are computed while you play: there are no recordings.
+
+## Letters
+
+[Overpass](https://github.com/RedHatOfficial/Overpass) by The Overpass Project Authors, SIL Open Font License 1.1: `licenses/overpass-OFL.txt`. It is drawn after the letters on American road signs.
+
+## Rooms
+
+Computers find each other through the free public service of [PeerJS](https://peerjs.com), or by an invitation that you hand over yourself. The game itself then goes straight from one computer to the other.
+
+## Only to build
+
+[Blender](https://www.blender.org) (GPL), [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT), [Python](https://www.python.org), [NumPy](https://numpy.org), [Pillow](https://python-pillow.org), [Playwright](https://playwright.dev). None of them is inside the game.
+
+## Notice of the MIT licence of RallyBench
+
+Copyright (c) 2026 @matthewabides (https://x.com/matthewabides)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

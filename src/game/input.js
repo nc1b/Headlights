@@ -1,0 +1,33 @@
+// Keys, gamepads, steering wheels, touch and the gear stick on the screen: all of it becomes one set of wishes for the car.
+import { clamp } from '../core/math.js';
+import { newInput } from '../car/hands.js';
+import { keep, kept } from '../core/store.js';
+/** What keys do; every one can be changed. The first key of each is shown in the help. */
+export const KEYS0 = { gas: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], handbrake: ['Space'], up: ['KeyE'], down: ['KeyQ'], clutch: ['ShiftLeft', 'ShiftRight'], start: ['KeyI'], lights: ['KeyL'], beam: ['KeyK'], horn: ['KeyH'], view: ['KeyC'], back: ['KeyB'], reset: ['KeyR'], map: ['KeyM'], hop: ['KeyJ'], siren: ['KeyU'], blinkL: ['Comma'], blinkR: ['Period'], menu: ['Escape', 'Tab'], say: ['KeyT'] };
+export const KEY_NAMES = { gas: 'Gas', brake: 'Brake, reverse', left: 'Steer left', right: 'Steer right', handbrake: 'Handbrake', up: 'Gear up', down: 'Gear down', clutch: 'Clutch', start: 'Start the engine', lights: 'Lights on, off', beam: 'High beam', horn: 'Horn', view: 'Camera', back: 'Look back', reset: 'Back on the road', map: 'Map', hop: 'Hop (Low Tide)', siren: 'Roof lights, siren', blinkL: 'Indicator left', blinkR: 'Indicator right', menu: 'Menu', say: 'Quick words' };
+const GEAR_KEYS = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, Digit0: 0, KeyN: 0, KeyX: -1 };
+export const keyName = (c) => ({ ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Shift', Escape: 'Esc', Tab: 'Tab', Comma: ',', Period: '.', ControlLeft: 'Ctrl', Enter: 'Enter' })[c] ?? c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
+
+export class Input {
+  constructor() {
+    this.keys = kept('keys', (k) => { const out = {}; for (const [n, d] of Object.entries(KEYS0)) out[n] = Array.isArray(k?.[n]) && k[n].every((c) => typeof c === 'string' && c.length < 24) && k[n].length ? k[n].slice(0, 3) : d.slice(); return out; }); this.on = new Set(); this.want = newInput(); this.once = new Set(); this.pad = null; this.touch = null; this.stick = null; this.gate = 0; this.wheel = kept('wheel', (w) => (w && typeof w === 'object' && Number.isInteger(w.axis) ? w : null)); this.was = {}; this.active = false; this.typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable); };
+    addEventListener('keydown', (e) => { if (this.typing()) return; if (this.active && (this.uses(e.code) || e.code === 'Tab')) e.preventDefault(); if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; this.on.add(e.code); for (const [n, list] of Object.entries(this.keys)) if (list.includes(e.code)) this.once.add(n); if (this.active && e.code in GEAR_KEYS) this.gearKey = GEAR_KEYS[e.code]; }); addEventListener('keyup', (e) => this.on.delete(e.code)); addEventListener('blur', () => this.on.clear()); document.addEventListener('visibilitychange', () => this.on.clear());
+  }
+  uses(code) { for (const l of Object.values(this.keys)) if (l.includes(code)) return true; return code in GEAR_KEYS; }
+  held(n) { for (const c of this.keys[n]) if (this.on.has(c)) return true; return false; }
+  /** True once per press. */
+  took(n) { if (!this.once.has(n)) return false; this.once.delete(n); return true; }
+  change(n, code) { for (const l of Object.values(this.keys)) { const i = l.indexOf(code); if (i >= 0 && l.length > 1) l.splice(i, 1); } this.keys[n] = [code, ...this.keys[n].filter((c) => c !== code)].slice(0, 2); keep('keys', this.keys); }
+  resetKeys() { this.keys = structuredClone(KEYS0); keep('keys', this.keys); }
+  pads() { try { return [...(navigator.getGamepads?.() ?? [])].filter((p) => p && p.connected); } catch { return []; } }
+  /** Once per picture. gearbox as in car/hands.js; who = 1 or 2 when two play on one keyboard. */
+  read(gearbox) {
+    const w = this.want, g = this.pads().find((p) => (this.wheel ? p.id === this.wheel.id : p.mapping === 'standard')) ?? this.pads()[0]; w.analogSteer = w.analogPedals = false; w.steer = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0); w.throttle = this.held('gas') ? 1 : 0; w.brake = this.held('brake') ? 1 : 0; w.handbrake = this.held('handbrake') ? 1 : 0; w.clutch = this.held('clutch') ? 1 : 0; w.up = this.took('up') || w.up; w.down = this.took('down') || w.down;
+    if (g) {
+      const press = (i, n) => { const on = !!g.buttons[i]?.pressed; if (on && !this.was[n + i]) this.once.add(n); this.was[n + i] = on; return on; }, dead = (x, d = .09) => (Math.abs(x) < d ? 0 : Math.sign(x) * (Math.abs(x) - d) / (1 - d));
+      if (this.wheel && g.id === this.wheel.id) { const q = this.wheel, ax = (i, a, b) => clamp((g.axes[i] - a) / (b - a || 1), 0, 1); w.steer = clamp((g.axes[q.axis] - q.mid) / (g.axes[q.axis] > q.mid ? q.right - q.mid : q.mid - q.left || 1), -1, 1) * 1; w.analogSteer = w.analogPedals = true; w.throttle = ax(q.gas, q.gas0, q.gas1); w.brake = ax(q.brake, q.brake0, q.brake1); if (Number.isInteger(q.clutch)) w.clutch = ax(q.clutch, q.clutch0, q.clutch1); if (press(q.up ?? 4, 'up')) { w.up ||= this.took('up'); } if (press(q.down ?? 5, 'down')) w.down ||= this.took('down'); }
+      else { const s = dead(g.axes[0] ?? 0), a = g.buttons[7]?.value ?? 0, b = g.buttons[6]?.value ?? 0; if (Math.abs(s) > .01 || a > .02 || b > .02 || g.buttons.some((x) => x.pressed)) this.padAt = performance.now(); if (performance.now() - (this.padAt ?? -1e9) < 4000) { if (s !== 0 || w.steer === 0) { w.steer = s; w.analogSteer = true; } if (a > .02 || b > .02) { w.throttle = Math.max(w.throttle, a); w.brake = Math.max(w.brake, b); w.analogPedals = true; } if (g.buttons[0]?.pressed) w.handbrake = 1; if (gearbox === 'real' ? g.buttons[4]?.pressed : g.buttons[1]?.pressed) w.clutch = 1; } press(5, 'up'); if (gearbox !== 'real') press(4, 'down'); else press(2, 'down'); press(3, 'view'); press(12, 'lights'); press(13, 'reset'); press(14, 'map'); press(15, 'horn'); press(9, 'menu'); press(8, 'say'); this.padHorn = !!g.buttons[10]?.pressed; w.up ||= this.took('up'); w.down ||= this.took('down'); }
+    } if (this.touch) { const t = this.touch; if (t.steer) { w.steer = t.steer; w.analogSteer = true; } w.throttle = Math.max(w.throttle, t.gas); w.brake = Math.max(w.brake, t.brake); if (t.hand) w.handbrake = 1; if (t.clutch) w.clutch = 1; } if (this.pedalClutch) w.clutch = Math.max(w.clutch, this.pedalClutch);
+    if (this.gearKey !== undefined) { w.gear = this.gearKey; this.gearKey = undefined; } if (this.gate !== null && this.gateNew) { w.gear = this.gate; this.gateNew = false; } return w;
+  }
+}

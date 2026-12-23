@@ -1,0 +1,56 @@
+// Somebody in a car, for the picture: ours, a computer's, or one that lives on another computer. And our own one, with its physics.
+import { V, clamp, ease, wrap, mix } from '../core/math.js';
+import { Car } from '../car/chassis.js';
+import { Hands } from '../car/hands.js';
+import { DT, driveOf } from '../car/tune.js';
+import { sit } from '../gl/bones.js';
+import { css } from '../gl/cars.js';
+export const newLights = () => ({ head: 1, high: 0, tail: 1, brake: 0, back: 0, left: 0, right: 0, blink: 0, extra: 0, siren: 0 });
+
+/** What the scene gets to draw: car, driver, lamps. */
+export class Ride {
+  constructor(scene, look, person) { this.scene = scene; this.m = new Float32Array(16); this.m[0] = this.m[5] = this.m[10] = this.m[15] = 1; this.wheels = [0, 1, 2, 3].map(() => ({ spin: 0, steer: 0, up: 0 })); this.lights = newLights(); this.vel = [0, 0, 0]; this.speed = 0; this.yaw = 0; this.wheelTurn = 0; this.lean = 0; this.head = 0; this.lever = 0; this.dirt = 0; this.damage = 0; this.dress(look, person); }
+  dress(look, person, mate = this.mate) { this.skin?.drop(); this.look = look; this.person = person; this.mate = mate; this.skin = this.scene.cars.skin(look, this.scene.tier); const c = this.skin.car; this.box = c.box; this.spots = c.spots; this.at = c.at; this.bones = this.scene.bodies.bonesOf(person?.girl); this.bones2 = mate ? this.scene.bodies.bonesOf(mate.girl) : null; this.entry = { skin: this.skin, m: this.m, wheels: this.wheels, lights: this.lights, dirt: 0 }; }
+  gone() { this.skin?.drop(); this.skin = null; }
+  get place() { return [this.m[12], this.m[13], this.m[14]]; }
+  /** Adds everything to the lists of the scene. inside: seen from the driver's own seat, then the head stays away. */
+  show(dt, t, { inside = false, near = false, noHead = false } = {}) {
+    const s = this.scene, e = this.entry; if (!this.skin) return; e.near = near; e.dirt = this.dirt; e.wet = (s.world?.wet ?? 0) > .6 ? 1 : 0; e.hidden = this.hidden; if (this.hidden) return; s.cars.add(e);
+    if (this.person && s.tier + (near ? 2 : 0) > 0) { const d = V.dist(this.place, s.frame.eye); if (d < 45 || near) { const r = clamp(this.wheelTurn, -2, 2); sit(this.bones, this.at.seat, this.at.wheel, r, this.lean, this.head, { lever: this.lever > 0 ? [.06, this.at.seat[1] + .42, this.at.seat[2] + .16] : null }); s.bodies.add({ person: this.person, bones: this.bones, m: this.m, noHead: inside || noHead, inside: true, r: 3 }); if (this.mate) { sit(this.bones2, [-this.at.seat[0], this.at.seat[1], this.at.seat[2]], [0, 9, 0], 0, this.lean, -this.head * .5 + .1 * Math.sin(t * .4), { passenger: true, nod: .25 }); s.bodies.add({ person: this.mate, bones: this.bones2, m: this.m, inside: true, r: 3 }); } } }
+  }
+  /** Lamps of this car as lights of the world. own: two that cast shadows; others: one, simpler. */
+  lamps(list, own, dark, scale = 1) {
+    const l = this.lights, m = this.m, h = this.spots.head ?? [.6, 2, .6], c = css(this.look.lampColour), f = [m[4], m[5], m[6]], r = [m[0], m[1], m[2]], u = [m[8], m[9], m[10]], k = (own ? 105 : 80) * scale * (dark ? 1 : .22) * (l.high ? 1.25 : 1), at = (x, y, z) => [m[12] + r[0] * x + f[0] * y + u[0] * z, m[13] + r[1] * x + f[1] * y + u[1] * z, m[14] + r[2] * x + f[2] * y + u[2] * z], fwd = V.norm(V.add(f, V.mul(u, -.018)));
+    if (l.head) { if (own) for (const x of [-1, 1]) list.push({ p: at(h[0] * x, h[1] + .05, h[2]), fwd, right: r, col: c.map((v) => v * k * (1 - (this.damage > .7 && x > 0 ? .85 : 0))), reach: 190, high: l.high ? 1 : .22, shadow: true }); else list.push({ p: at(0, h[1] + .1, h[2]), fwd, right: r, col: c.map((v) => v * k * 1.6), reach: 110, high: l.high ? .8 : .2 }); }
+    if (l.brake && own && dark) list.push({ p: at(0, this.box[0] - .5, .7), fwd: f, right: r, col: [5, .18, .10], reach: 9, bulb: true }); if (this.look.glow && own) list.push({ p: at(0, 0, .12), fwd: f, right: r, col: css(this.look.glow).map((v) => v * 5), reach: 6, bulb: true });
+    if (l.siren && dark) { const b = (performance.now() / 260 | 0) % 2; list.push({ p: at(0, this.spots.roof?.[1] ?? 0, (this.spots.roof?.[2] ?? 1.4) + .4), fwd: f, right: r, col: b ? [26, 1, 1] : [1, 3, 30], reach: 34, bulb: true }); }
+  }
+}
+
+/** Our own car: 480 steps a second, whatever the picture does. */
+export class Mine extends Ride {
+  constructor(scene, ground, look, person, near, rules) { super(scene, look, person); this.ground = ground; this.near = near; this.rules = rules; const p = driveOf(look.car, this.skin.car, rules.tuning ? look.tune : {}); this.car = new Car(ground, p, near); this.hands = new Hands(this.car); this.over = 0; this.gearbox = 'auto'; this.help = .6; this.pilot = null; this.held = true; this.blinkT = 0; this.hurt = 0; this.dirtBy = 0; }
+  put(x, y, yaw, v = 0) { this.car.place(x, y, yaw, v); this.hands.reset(); this.pull(0); this.over = 0; }
+  pull(dt) { const c = this.car; c.matrix(this.m); this.vel = [c.vel[0], c.vel[1], c.vel[2]]; this.speed = c.speed; this.yaw = c.yaw; for (let i = 0; i < 4; i++) { const w = this.wheels[i]; w.spin = c.spin[i]; w.steer = c.steer[i]; w.up = c.heave[i]; } const st = c.steerNow / c.p.steerMax; this.wheelTurn += (Math.sign(st) * (1 - (1 - Math.min(1, Math.abs(st))) ** 2.2) * 1.9 - this.wheelTurn) * ease(dt, .05); this.lean += (clamp(c.acc[0] * -.022, -.3, .3) - this.lean) * ease(dt, .15); this.head += (clamp(st * .8, -.6, .6) - this.head) * ease(dt, .2); this.lever = Math.max(0, this.lever - dt); if (c.drive.shiftTime < .05) this.lever = .28; const L = this.lights; L.brake = c.inp?.brake > .08 ? 1 : 0; L.back = c.drive.gear < 0 ? 1 : 0; this.blinkT += dt; L.blink = (L.left || L.right) && this.blinkT % .8 < .42 ? 1 : 0; }
+  /** inp: wishes from input.js, or null while a pilot drives. */
+  update(dt, inp, frozen = false) {
+    const c = this.car; this.over = Math.min(this.over + dt, .12); const m = { gearbox: this.gearbox === 'self' ? 'auto' : this.gearbox, help: this.help }; let n = Math.floor(this.over / DT); this.over -= n * DT; if (dt > .045) n = Math.min(n, 44);
+    for (; n > 0; n--) { const want = this.pilot ? this.pilot.step() : this.hands.step(inp, m); if (frozen) { want.brake = 1; want.handbrake = 1; want.throttle = Math.min(want.throttle, .8); if (this.gearbox !== 'real') want.clutch = 1; } if (this.hurt > .5 && !this.pilot) want.steer += Math.sin(c.t * 2.3) * .02 * this.hurt; c.step(want); } this.pull(dt);
+    const g = this.ground.land, sp = Math.abs(c.speed), dirty = Math.max(c.dirt[2], c.soft[2] * 1.4) * (g.snow ? 0 : 1); this.dirt = clamp(this.dirt + dt * (dirty * sp * .0016 - (this.ground.world.wet > .8 && dirty < .3 ? .004 : 0)), 0, .95);
+  }
+}
+
+/** Somebody else's: places come in now and then, in between we guess. */
+export class Other extends Ride {
+  constructor(scene, look, person) { super(scene, look, person); this.q = []; this.rpm = 900; this.gear = 1; this.throttle = 0; this.p = [0, 0, -50]; this.r = [0, 0, 0]; this.err = [0, 0, 0]; this.mass = driveOf(look.car, this.skin.car).bodyMass; }
+  /** s: { t (our clock), p, yaw, pitch, roll, v, w (turning speed), steer, rpm, gear, gas, bits } */
+  heard(s) { const l = this.q[this.q.length - 1]; if (l && s.t <= l.t) return; this.q.push(s); if (this.q.length > 12) this.q.shift(); this.last = performance.now(); }
+  update(dt, now) {
+    const q = this.q; if (!q.length) { this.hidden = true; return; } this.hidden = false; const t = now - .11; while (q.length > 2 && q[1].t <= t) q.shift(); const a = q[0], b = q[1]; let p, yaw, pitch, roll, v, s = a;
+    if (b && t >= a.t) { const h = Math.max(.001, b.t - a.t), k = clamp((t - a.t) / h, 0, 1), k2 = k * k, k3 = k2 * k; p = [0, 1, 2].map((i) => (2 * k3 - 3 * k2 + 1) * a.p[i] + (k3 - 2 * k2 + k) * h * a.v[i] + (3 * k2 - 2 * k3) * b.p[i] + (k3 - k2) * h * b.v[i]); yaw = a.yaw + wrap(b.yaw - a.yaw) * k; pitch = mix(a.pitch, b.pitch, k); roll = a.roll + wrap(b.roll - a.roll) * k; v = V.mix(a.v, b.v, k); s = k > .5 ? b : a; } else { const l = q[q.length - 1], e = clamp(t - l.t, -.2, .5); p = V.mad(l.p, l.v, e); yaw = l.yaw + l.w * e; pitch = l.pitch; roll = l.roll; v = l.v; s = l; }
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll), f = [sy * cp, cy * cp, sp], u0 = [-sy * sp, -cy * sp, cp], x0 = [cy, -sy, 0], m = this.m; for (let i = 0; i < 3; i++) { m[i] = x0[i] * cr - u0[i] * sr; m[4 + i] = f[i]; m[8 + i] = u0[i] * cr + x0[i] * sr; m[12 + i] = p[i]; } this.vel = v; this.yaw = yaw; this.speed = v[0] * f[0] + v[1] * f[1] + v[2] * f[2]; for (let i = 0; i < 4; i++) { const w = this.wheels[i]; w.spin += this.speed / this.skin.car.wheels[i >> 1].r * dt; w.steer += ((i < 2 ? s.steer : 0) - w.steer) * ease(dt, .06); }
+    this.wheelTurn += (s.steer * 3 - this.wheelTurn) * ease(dt, .08); this.rpm += (s.rpm - this.rpm) * ease(dt, .06); this.gear = s.gear; this.throttle = s.gas; const L = this.lights, B = s.bits; L.head = B & 1; L.high = (B >> 1) & 1; L.brake = (B >> 2) & 1; L.back = (B >> 3) & 1; L.left = (B >> 4) & 1; L.right = (B >> 5) & 1; L.siren = (B >> 6) & 1; this.horn = (B >> 7) & 1; L.blink = (L.left || L.right) && performance.now() % 800 < 420 ? 1 : 0; L.extra = L.high; this.away = performance.now() - this.last > 4000;
+  }
+  /** For bumping into it. */
+  get block() { return { x: this.m[12], y: this.m[13], z: this.m[14] + .5, yaw: this.yaw, vx: this.vel[0], vy: this.vel[1], nose: this.box[1], tail: this.box[0], half: this.box[2], mass: this.mass }; }
+}
