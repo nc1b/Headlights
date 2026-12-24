@@ -32,7 +32,9 @@ def body(c):
         if lip: solid = either(solid, both(rod('x', y, z + lip.get('up', 0), 0, x + w['w'] / 2 + lip['out'], r + lip['big'], .03), above(z - .06), k=.02), k=lip.get('soft', .06))
     for f in c.get('add', []): solid = either(solid, f, k=.02)
     for f in c.get('cut', []): solid = less(solid, f, k=.01)
-    solid = memo(solid); shell = solid; y0, y1, z0 = c['cabin']; hollow = both(grow(solid, -.045), ahead(y0), behind(y1), above(z0)); shell = less(shell, hollow)
+    solid = memo(solid); shell = solid; y0, y1, z0 = c['cabin']; hollow = both(grow(solid, -.045), ahead(y0), behind(y1), above(z0))
+    for w in c['wheels']: hollow = less(hollow, rod('x', w['y'], w['r'] + .01, w['x'] - w['w'] / 2 - .145, 3, w['r'] + c.get('gap', .045) + .045)) # a wall between the arch and the driver's legs
+    shell = less(shell, hollow)
     for w in c['wheels']: shell = less(shell, rod('x', w['y'], w['r'] + .01, w['x'] - w['w'] / 2 - .10, 3, w['r'] + c.get('gap', .045)))
     skin = lambda d, reg: both(grow(solid, d), reg) # what the body looks like d further out, inside a region
     trim = lambda d, reg: less(skin(d, reg), grow(solid, -.030)) # what stands on the body ends inside its wall, or whoever sits in the car looks at the back of it
@@ -43,9 +45,11 @@ def body(c):
     for mat, reg, deep, n in c.get('set', []): # lamps, grilles: sunk (deep < 0) or standing out
         if deep < 0: shell = less(shell, both(reg, less(grow(solid, .03), grow(solid, deep))))
         add(mat, trim(deep, reg) if deep > 0 else skin(deep + .001, grow(reg, .003)), *big, n, step=.006 if n <= 200 else .009, keep=on(deep + .001) if deep < 0 else None)
+    def outer(P, N): # what one sees of the body from outside; it is painted, also right above a wheel
+        g = gradient(solid, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; return (solid(*P.T) > -.010) & ((g * N).sum(1) > .7)
     def within_(P, N): # everything below the skin; the cut edges of the windows belong to it too, or paint and lining meet in a saw's teeth
         d = solid(*P.T); g = gradient(solid, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; return (d < -.02) | ((d < -.0025) & ((g * N).sum(1) < .5))
-    rules = [(within_, 'inside')] + [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x'])))(w), 'under') for w in c['wheels']] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
+    rules = [(within_, 'inside')] + [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) & ~outer(P, N) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x'])))(w), 'under') for w in c['wheels']] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
     parts.insert(0, Part('paint', shell, *big, max(c.get('tris', 0), 7600), step=c.get('step', .0125) * .94, rules=rules))
     for p in c.get('parts', []): add(p[0], p[1], *(p[2] if p[2] else big), p[3], **(p[4] if len(p) > 4 else {}))
     return parts, solid

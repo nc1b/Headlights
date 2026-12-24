@@ -65,6 +65,6 @@ export class MonsterView {
     const m = this.m; m[0] = c * k; m[1] = -n * k; m[4] = n * k; m[5] = c * k; m[10] = k; m[12] = s.p[0]; m[13] = s.p[1]; m[14] = s.p[2]; m[15] = 1; this.scene.bodies.add({ monster: this.kind, bones: B, m, r: 4.5 * k, glow: 7 + 8 * this.jaw });
   }
   /** Where its face is, for whoever has to look at it. */
-  get face() { const e = this.ride ? [0, 2.6, 1] : this.d.eye, k = this.ride ? this.size : this.k, c = Math.cos(this.yaw), n = Math.sin(this.yaw); return [this.p[0] + (c * 0 + n * e[1]) * k, this.p[1] + (-n * 0 + c * e[1]) * k, this.p[2] + e[2] * k]; }
+  get face() { const B = this.bones, h = B ? B.at.head ?? B.at.body : 0, e = this.ride ? [0, 2.6, 1] : h === undefined ? this.d.eye : B.point(h, this.d.eye), k = this.ride ? this.size : this.k, c = Math.cos(this.yaw), n = Math.sin(this.yaw); return [this.p[0] + (c * 0 + n * e[1]) * k, this.p[1] + (-n * 0 + c * e[1]) * k, this.p[2] + e[2] * k]; }
 }
 export const kindsOf = (r) => { const m = MONSTERS[r.monster] ?? MONSTERS[0], n = r.monsters; return m.kind === 'pack' ? Array(Math.min(9, n * 3)).fill('pack') : Array(n).fill(m.kind); };

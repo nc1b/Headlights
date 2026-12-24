@@ -30,7 +30,7 @@ export class Gfx {
   texture(w, h, { data = null, srgb = false, mips = false, repeat = false, format, near = false, layers = 0, depth = false, aniso = 0 } = {}) {
     const gl = this.gl, t = gl.createTexture(), k = layers ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D; gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(k, t); const inner = format ?? (depth ? gl.DEPTH_COMPONENT24 : srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8), levels = mips ? 1 + Math.floor(Math.log2(Math.max(w, h))) : 1;
     if (layers) gl.texStorage3D(k, levels, inner, w, h, layers); else gl.texStorage2D(k, levels, inner, w, h); if (data) this.fill(t, data, w, h);
-    gl.texParameteri(k, gl.TEXTURE_MIN_FILTER, near ? gl.NEAREST : mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(k, gl.TEXTURE_MAG_FILTER, near ? gl.NEAREST : gl.LINEAR); const r = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(k, gl.TEXTURE_WRAP_S, r); gl.texParameteri(k, gl.TEXTURE_WRAP_T, r);
+    gl.texParameteri(k, gl.TEXTURE_MIN_FILTER, near ? gl.NEAREST : mips ? (this.soft ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR) : gl.LINEAR); gl.texParameteri(k, gl.TEXTURE_MAG_FILTER, near ? gl.NEAREST : gl.LINEAR); const r = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(k, gl.TEXTURE_WRAP_S, r); gl.texParameteri(k, gl.TEXTURE_WRAP_T, r);
     if (depth) { gl.texParameteri(k, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(k, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); } if (aniso > 1 && this.aniso) gl.texParameterf(k, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(aniso, gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return Object.assign(t, { w, h, kind: k, mips });
   }

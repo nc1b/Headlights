@@ -4,6 +4,11 @@ import { LIGHT } from './light.glsl.js';
 import { TILE, tileKey } from '../world/plants.js';
 
 const COMMON_FS = LIGHT + `
+#ifdef LITE
+#define NOISE2(had, at) had.gbar
+#else
+#define NOISE2(had, at) texture(uNoise, at)
+#endif
 uniform sampler2D uNoise; uniform sampler2DArray uGroundTex; uniform float uOpen; uniform float uGlow;
 in vec3 vP; in vec3 vN; in vec2 vXY; in vec4 vFog; out vec4 o;
 vec3 bump(vec3 N, float h, float k) { vec3 px = dFdx(vP), py = dFdy(vP), a = cross(py, N), b = cross(N, px); float det = dot(px, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * N - k * g); }
@@ -22,12 +27,16 @@ void main() { int n = int(uTile.w) + 3, i = gl_VertexID % n, j = gl_VertexID / n
 const GROUND_FS = COMMON_FS + `
 in vec4 vW; in float vOpen; uniform vec4 uLayer; uniform vec4 uMetres; uniform vec3 uTint[4]; uniform float uEmber;
 void main() {
-  vec2 dx = dFdx(vXY), dy = dFdy(vXY); vec3 c = vec3(0.); float h = 0., all = 0., dist = length(vP); vec4 n1 = texture(uNoise, vXY / 57.), n2 = texture(uNoise, vXY / 11.3); vec4 w = max(vW + (n2.rgba - .5) * .35 * step(.01, vW), 0.);
+  vec2 dx = dFdx(vXY), dy = dFdy(vXY); vec3 c = vec3(0.); float h = 0., all = 0., dist = length(vP); vec4 n2 = texture(uNoise, vXY / 11.3), n1 = NOISE2(n2, vXY / 57.); vec4 w = max(vW + (n2.rgba - .5) * .35 * step(.01, vW), 0.);
+#ifdef LITE
+  int b = w.y > w.x ? 1 : 0; if (w.z > w[b]) b = 2; if (w.w > w[b]) b = 3; vec4 t = texture(uGroundTex, vec3(vXY / uMetres[b], uLayer[b])); c = t.rgb * uTint[b]; h = t.a; all = 1.; // no graphics card: one look instead of up to four
+#else
   for (int i = 0; i < 4; i++) { if (w[i] < float(MINLAYER) * .01) continue; vec2 uv = vXY / uMetres[i]; vec4 t = textureGrad(uGroundTex, vec3(uv, uLayer[i]), dx / uMetres[i], dy / uMetres[i]);
 #ifdef FINE
     if (dist > 14.) { vec4 t2 = textureGrad(uGroundTex, vec3(uv * .31 + .37, uLayer[i]), dx / uMetres[i] * .31, dy / uMetres[i] * .31); t = mix(t, t2, smoothstep(14., 40., dist) * .6); }
 #endif
     float k = w[i] * (.15 + t.a); k *= k; c += t.rgb * uTint[i] * k; h += t.a * k; all += k; }
+#endif
   c /= max(all, 1e-4); h /= max(all, 1e-4); c *= .72 + .56 * n1.r * (.6 + .8 * n2.g); vec3 N = normalize(vN);
 #ifdef BUMP
   if (dist < 32.) N = bump(N, h * .05, 1. - dist / 32.);
@@ -42,7 +51,7 @@ void main() { vP = aPos + uAt; vN = aN.xyz; vHead = aN.w * 3.14159265; vXY = uEy
 const ROAD_FS = COMMON_FS + `
 in vec4 vSD; in float vHead; uniform sampler2D uTex; uniform vec4 uRoad; uniform vec4 uRoad2; uniform vec3 uRoadTint; // uRoad: layer, metres, cracks, lines; uRoad2: width of the soft edge, ruts, snow, -
 void main() {
-  float d = vSD.x, s = vSD.y, half_ = vSD.z, end = vSD.w, dist = length(vP), a = abs(d); vec4 n1 = texture(uNoise, vXY / 23.), n2 = texture(uNoise, vXY / 3.1); vec4 map = texture(uTex, vec2(d / 5.6 + .5, s / 22.4)), t = texture(uGroundTex, vec3(vXY / uRoad.y, uRoad.x));
+  float d = vSD.x, s = vSD.y, half_ = vSD.z, end = vSD.w, dist = length(vP), a = abs(d); vec4 n1 = texture(uNoise, vXY / 23.), n2 = NOISE2(n1, vXY / 3.1); vec4 map = texture(uTex, vec2(d / 5.6 + .5, s / 22.4)), t = texture(uGroundTex, vec3(vXY / uRoad.y, uRoad.x));
 #ifdef FINE
   { vec4 t2 = texture(uGroundTex, vec3(vXY / uRoad.y * .27, uRoad.x)); t = mix(t, t2, smoothstep(8., 30., dist) * .55); }
 #endif

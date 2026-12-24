@@ -65,7 +65,7 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 
 ## Weak computers
 
-It measures what your computer can do and picks one of four levels of detail. On the lowest, a night drive is about 100 draw calls and 75,000 triangles. If it stutters it draws fewer pixels. It even starts without a graphics card, slowly.
+It measures what your computer can do and picks one of four levels of detail. On the lowest, a night drive is about 100 draw calls and 75,000 triangles. If it stutters it draws fewer pixels. Without any graphics card the processor draws a coarser picture: in a test with four processor cores about 30 pictures a second on a night drive, 13 in a daytime race with six cars.
 
 ## Build
 

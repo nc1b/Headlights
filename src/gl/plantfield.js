@@ -9,6 +9,11 @@ uniform vec3 uLo; uniform vec3 uSize; uniform mat3 uLeaf; uniform vec4 uStem; un
 vec3 paintOf(vec3 n, float tint, out float thin) { vec3 c = toLinear(aCol.rgb); thin = smoothstep(.04, .3, aAo.y); vec3 leaf = max(uLeaf * c, 0.) * (.78 + .44 * tint); c = mix(c * uStem.rgb, leaf, thin); return mix(c, vec3(.62, .66, .74), uKind.w * smoothstep(.1, .75, n.z) * (.45 + .55 * aAo.x)); }
 `;
 const PLANT_VS = LIGHT + LEAF_VS + `
+#ifdef LITE
+#define AIR_LEAF(p) vec3(0.)
+#else
+#define AIR_LEAF(p) airlight(p)
+#endif
 layout(location=5) in vec3 iAt; layout(location=6) in vec4 iHow; out vec3 vC; out vec3 vT; flat out float vLayer;
 void main() {
   vec3 rel = iAt - uEye.xyz; float turn = iHow.x * 6.2831853, sc = iHow.y * 6.375, dist = length(rel.xy); sc *= 1. - smoothstep(uKind.y, uKind.z, dist); float cs = cos(turn), sn = sin(turn);
@@ -20,7 +25,7 @@ void main() {
 #ifdef GLOW
   sum += uStem.w * vec3(.10, .75, .95) * pow(aPos.z, 1.5) * thin * (.7 + .3 * sin(t * .8 + iAt.x * .3));
 #endif
-  float T = exp(-thick(P)); vC = shine(c * sum * T + glow(normalize(P)) * (1. - T) + airlight(P)); vLayer = aCol.a * 255.; vT = vec3(aUv, 14. + vLayer); gl_Position = uVP * vec4(P, 1.);
+  float T = exp(-thick(P)); vC = shine(c * sum * T + glow(normalize(P)) * (1. - T) + AIR_LEAF(P)); vLayer = aCol.a * 255.; vT = vec3(aUv, 14. + vLayer); gl_Position = uVP * vec4(P, 1.);
 }`;
 const PLANT_FS = `uniform sampler2DArray uGroundTex; in vec3 vC; in vec3 vT; flat in float vLayer; out vec4 o; void main() { vec3 c = vC; if (vLayer > .5) { float m = vLayer < 1.5 ? .056 : vLayer < 2.5 ? .363 : vLayer < 3.5 ? .096 : .059; c *= .35 + .65 * min(texture(uGroundTex, vT).g / m, 2.2); } o = vec4(c, 1.); }`;
 const SHADE_VS = LIGHT + LEAF_VS + `layout(location=5) in vec3 iAt; layout(location=6) in vec4 iHow; void main() { float turn = iHow.x * 6.2831853, sc = iHow.y * 6.375, cs = cos(turn), sn = sin(turn); vec3 p = (uLo + uSize * aPos.xyz) * sc; p.xy = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y); gl_Position = uShadowVP * vec4(iAt - uEye.xyz + p, 1.); }`;
