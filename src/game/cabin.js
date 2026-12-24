@@ -4,10 +4,12 @@ import { WHEEL } from '../cockpit/cockpit.js';
 import { time } from './match.js';
 import { underTrees } from '../world/lands.js';
 const SEATS = { 3: 'seat', 6: 'side' };
-/** Bonnets: where they begin behind the windscreen (m ahead) and how high they get. Whatever is farther back or higher belongs to the car's own cabin and would stand in front of the cockpit; cars that are not listed have nothing one could see from their seat. */
-const DASH = [.60, .945], BONNET = { 'VARG R4': [.60, .99], Brawler: [.62, 1.03], 'Low Tide': [.70, .96], Mulehide: [.80, 1.31], Vesper: [1.0, .78], Kaze: [.62, .92], Granite: [.92, 1.21], 'Last Ride': [1.2, 1.07], Patrol: [.62, 1.05] };
+/** Is this view one from a seat, with a cockpit around it? */
+export const seatView = (kind) => SEATS[kind];
+/** Bonnets: where they begin behind the windscreen (m ahead), how high they get, and how far they sink here so that the edge of the dashboard covers their rear end and no road shows through between the two (worked out with rays along that edge). Whatever is farther back or higher belongs to the car's own cabin and would stand in front of the cockpit; cars that are not listed have nothing one could see from their seat. */
+const BONNET = { 'VARG R4': [.60, .99, 0], Brawler: [.62, 1.03, .14], 'Low Tide': [.70, .96, .057], Mulehide: [.80, 1.31, .047], Vesper: [1.0, .78, 0], Kaze: [.62, .92, 0], Granite: [.92, 1.21, .032], 'Last Ride': [1.2, 1.07, .05], Patrol: [.62, 1.05, .01] };
 /** The camera for one of the two seats, in the space of the car: the wheel of the cockpit stands where that of the car is. bonnet: what of the car itself is drawn. */
-export function cabinFor(C, ride, kind, aspect) { const name = SEATS[kind]; if (!name || !ride?.at || !C?.ready(name)) return null; const E = C.eye(name), w = ride.at.wheel, off = V.sub(w, WHEEL), B = BONNET[ride.look.car] ?? [99, 0], y = B[0] - off[1], line = E.eye[2] + (DASH[1] - E.eye[2]) / (DASH[0] - E.eye[1]) * (y - E.eye[1]) + off[2]; return { name, eye: V.add(E.eye, off), fwd: E.fwd, up: E.up, tv: C.lens(name, aspect), bonnet: [...B, ride.look.car === 'VARG R4' ? 0 : Math.min(0, line - B[1] + .012)] }; } // the last number: a bonnet that is higher than that of the VARG sinks until it touches the edge of the dashboard
+export function cabinFor(C, ride, name, aspect) { const E = C.eye(name), w = ride.at.wheel, off = V.sub(w, WHEEL), B = BONNET[ride.look.car] ?? [99, 0, 0]; return { name, eye: V.add(E.eye, off), fwd: E.fwd, up: E.up, tv: C.lens(name, aspect), bonnet: [B[0], B[1], -B[2]] }; }
 /** For the driver's body: degrees, revs as if every engine ended at 8200. */
 export function feels(ride, own) {
   if (own) { const c = ride.car, d = c.drive, p = c.p, q = c.inp ?? {}, hand = ride.gearbox === 'real' || ride.gearbox === 'stick'; return { speed: c.speed, ax: c.acc[1], ay: c.acc[0], az: c.acc[2], steerWheel: clamp(ride.wheelTurn / 1.9, -1, 1) * 105, throttle: d.throttle, brake: q.brake ?? 0, handbrake: q.handbrake ?? 0, clutch: d.own ? q.clutch ?? 0 : 0, gear: d.gear, rpm: d.rpm * 8200 / p.topAt, top: Array.from(p.top), shifting: hand ? false : d.shifting, shifter: 0 }; }

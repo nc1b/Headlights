@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A smaller picture of the ground for the drawing engine without WebGL (src/soft/):   python3 tools/convert/flat.py   (needs Pillow and numpy)
 
-A page can only read the pixels of a picture safely where nothing is see-through. In ground.webp and road.webp the fourth channel is a height, though. So here it lies beside the colours, as a grey picture of its own:
+A page can only read the pixels of a picture safely where nothing is see-through. In ground.webp the fourth channel is a height, though. So here it lies beside the colours, as a grey picture of its own:
 left half red, green, blue; right half the fourth channel."""
 import pathlib
 import numpy as np

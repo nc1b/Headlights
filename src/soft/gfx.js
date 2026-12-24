@@ -32,7 +32,7 @@ export class SoftGfx {
   constructor(canvas, crew) {
     this.canvas = canvas; this.crew = crew; this.own = this.soft = true; this.card = ''; this.page = canvas.getContext('2d', { alpha: false }); this.sheet = { width: 640, height: 360, get clientWidth() { return canvas.clientWidth; }, get clientHeight() { return canvas.clientHeight; } };
     this.ids = { b: 1, v: 1, t: 1 }; this.free = { b: [], v: [], t: [] }; this.now = new List(1 << 16); this.passes = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new List()); this.subs = new List(); this.units = []; this.draws = this.tris = 0; this.gl = new Calls(this); this.out = new List(1 << 16); this.sky = null; this.grown = new Set();
-    this.number = 0; this.waiting = new Map(); this.backs = []; this.ms = new Float32Array(crew.count).fill(10); this.cuts = null; this.done_ = []; this.load = 12; this.rate = 0; this.ago = 0; crew.wipe(); crew.onstrip = (i, n, px, ms) => this.strip(i, n, px, ms);
+    this.number = 0; this.after = []; this.waiting = new Map(); this.backs = []; this.ms = new Float32Array(crew.count).fill(10); this.cuts = null; this.done_ = []; this.load = 12; this.rate = 0; this.ago = 0; crew.wipe(); crew.onstrip = (i, n, px, ms) => this.strip(i, n, px, ms);
   }
   /** Still busy with the last pictures? Then this one is left out. */
   get full() { return this.waiting.size >= 2 || this.crew.dead; }
@@ -70,6 +70,8 @@ export class SoftGfx {
   film(c, n, top, fit) { this.now.put(OP.FILM, n); this.now.floats([top, ...fit]); this.now.raw(restOf(c, n, fit)); }
   /** Where the cockpit covers the picture: { hide, w, h } or nothing. There nothing has to be drawn. */
   hide(m) { this.now.put(OP.MASK, m?.w ?? 0, m?.h ?? 0, m?.hide.length ?? 0); if (m) this.now.raw(m.hide); this.masked = !!m; }
+  /** Calls f at the moment at which the picture that is being put together now appears. */
+  then(f) { this.after.push([this.number + 1, f]); }
   /** One of the six sides of what the paint mirrors. */
   side_(i) { this.gather(this.now, 32, 32, i); }
   done() {
@@ -85,7 +87,7 @@ export class SoftGfx {
   strip(i, n, px, ms) {
     this.ms[i] += (ms - this.ms[i]) * .25; const f = this.waiting.get(n); if (!f) return; f.px[i] = px; f.top = Math.max(f.top ?? 0, ms); if (--f.left) return; this.waiting.delete(n); this.fresh = true; const c = this.canvas; if (c.width !== f.w || c.height !== f.h) { c.width = f.w; c.height = f.h; }
     const w8 = f.w >> 3, h8 = (f.h >> 3) + 1; let q = this.whole; if (!q || q.w !== w8 || q.h !== h8) q = this.whole = { w: w8, h: h8, d: new Uint32Array(w8 * h8) }; q.fresh = true; /* behind each strip: what it looks like from far away, see native/sky.h */
-    f.px.forEach((b, k) => { const wide = f.cuts[k + 1] - f.cuts[k], n8 = wide >> 3, tail = new Uint32Array(b, wide * f.h * 4, n8 * h8); for (let y = 0; y < h8; y++) q.d.set(tail.subarray(y * n8, y * n8 + n8), y * w8 + (f.cuts[k] >> 3)); this.page.putImageData(new ImageData(new Uint8ClampedArray(b, 0, wide * f.h * 4), wide, f.h), f.cuts[k], 0); }); if (this.crew.workers.length) this.backs = f.px; const t = performance.now(); this.load += (f.top - this.load) * .15; this.done_.push(t); while (this.done_.length && this.done_[0] < t - 1000) this.done_.shift(); this.rate = this.done_.length > 1 ? (this.done_.length - 1) * 1000 / (t - this.done_[0]) : 0; this.shown = n;
+    f.px.forEach((b, k) => { const wide = f.cuts[k + 1] - f.cuts[k], n8 = wide >> 3, tail = new Uint32Array(b, wide * f.h * 4, n8 * h8); for (let y = 0; y < h8; y++) q.d.set(tail.subarray(y * n8, y * n8 + n8), y * w8 + (f.cuts[k] >> 3)); this.page.putImageData(new ImageData(new Uint8ClampedArray(b, 0, wide * f.h * 4), wide, f.h), f.cuts[k], 0); }); if (this.crew.workers.length) this.backs = f.px; const t = performance.now(); this.load += (f.top - this.load) * .15; this.done_.push(t); while (this.done_.length && this.done_[0] < t - 1000) this.done_.shift(); this.rate = this.done_.length > 1 ? (this.done_.length - 1) * 1000 / (t - this.done_[0]) : 0; this.shown = n; while (this.after.length && this.after[0][0] <= n) this.after.shift()[1]();
   }
 }
 /** The handful of WebGL calls that the drawing code makes itself. */
