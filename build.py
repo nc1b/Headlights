@@ -96,7 +96,7 @@ def build():
     for f in ASSETS.glob('*.woff2'):
         css = css.replace(f'url({f.name})', f'url(data:font/woff2;base64,{base64.b64encode(f.read_bytes()).decode()})')
     files = [x for x in files if '.woff2">' not in x]
-    credits = (ROOT / 'CREDITS.md').read_text(encoding='utf-8') if (ROOT / 'CREDITS.md').exists() else ''
+    credits = (ROOT / 'CREDITS.md').read_text(encoding='utf-8') + '\n\n' + (ROOT / 'licenses/overpass-OFL.txt').read_text(encoding='utf-8')  # the licence of the letters has to be in every copy
     out = page.replace('/*STYLE*/', css).replace('<!--FILES-->', '\n'.join(files) + f'\n<script type="text/plain" id="file:credits">{safe(credits)}</script>')
     script = "(() => {\n'use strict';\n" + safe(code) + '\n})();'
     # only this very script and this very style may run; the page may talk to nobody but the service that looks up room codes

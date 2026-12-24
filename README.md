@@ -79,7 +79,7 @@ joins everything in `src/` and `assets/` into `headlights.html`. It needs nothin
 node test/all.mjs
 ```
 
-builds and tests: worlds, cars, rules, sound, and whole rounds in a browser (Node 22, [Playwright](https://playwright.dev) with Chromium). About a minute.
+builds and tests: worlds, cars, rules, sound, simulated beginners at the wheel, and whole rounds in a browser (Node 22, [Playwright](https://playwright.dev) with Chromium). About a minute.
 
 | | |
 | --- | --- |
