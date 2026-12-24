@@ -8,7 +8,7 @@ import { cleanRules } from '../game/rules.js';
 import { stand } from '../gl/bones.js';
 import { orbit } from '../game/cameras.js';
 /** Where the eye is on each page: angle round the car, height angle, distance, aim height, field of view, how far right the car is, person? */
-const VIEW = { home: [.62, .10, 6.6, .85, .72, .42], garage: [.78, .16, 5.7, .70, .66, .46], you: [.30, .06, 3.0, 1.02, .62, .44, 1] };
+const VIEW = { home: [.60, .10, 7.4, .95, .74, .34], garage: [.78, .16, 5.7, .70, .66, .46], you: [.30, .06, 3.0, 1.02, .62, .44, 1] };
 export class Stage {
   constructor(app) { this.app = app; this.t = 0; this.turn = 0; this.lift = 0; this.now = null; this.mood = 0; this.on = false; let drag = null; const up = () => { drag = null; }; addEventListener('pointerdown', (e) => { if (this.on && e.target.id === 'view') drag = [e.clientX, e.clientY]; }); addEventListener('pointermove', (e) => { if (!drag) return; this.turn -= (e.clientX - drag[0]) * .008; this.lift = clamp(this.lift + (e.clientY - drag[1]) * .004, -.08, .9); drag = [e.clientX, e.clientY]; }); addEventListener('pointerup', up); addEventListener('pointercancel', up); }
   /** Another scene, or back from a round. */

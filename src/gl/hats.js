@@ -1,7 +1,5 @@
 // Hats, helmets and what one wears in the face: made of turned and bent sheets, measured from the eyes. Colours by number, see bodies.js: 10 and 11 = one's own two, 12 black, 13 gold, 14 orange, 15 grey.
 /** brim: hair above this height (from the eyes) is under the hat; whole: nothing of the head is seen. */
-/** How far each one stands above the head, m. */
-export const HAT_HIGH = [.01, .035, .035, .02, .035, .06, .07, .02, .10, .07, .20, .30];
 export const HAT = [{}, { whole: true }, { brim: .02 }, { brim: .035, dull: true }, { brim: .018, dull: true }, { brim: .045, dull: true }, { brim: .045, dull: true }, {}, { whole: true, dull: true }, { brim: .11 }, {}, { brim: .06 }];
 const TAU = Math.PI * 2;
 export function hatRows(kind, face, eye, tall, bone) {
@@ -27,5 +25,5 @@ export function hatRows(kind, face, eye, tall, bone) {
   if (face === 3 || face === 4) { const m = -.068; for (const s of [-1, 1]) { const n = 6, a = []; for (let k = 0; k <= n; k++) { const t = k / n; a.push(put(X + s * t * .036, Y + front + .022 - t * t * .018, Z + m + .012 - t * t * .012, s * .3, 1, .2, 7), put(X + s * t * .036, Y + front + .026 - t * t * .018, Z + m - .002 - t * t * .016 * (1 - t * .5), s * .3, 1, -.2, 7)); } for (let k = 0; k < n; k++) { const q = k * 2; ix.push(q + a[0], q + a[0] + 1, q + a[0] + 3, q + a[0], q + a[0] + 3, q + a[0] + 2); } } if (face === 4) lathe([[.052, -.148], [.066, -.125], [.070, -.095], [.071, -.080]], 7, { long: 1.42, from: -1.15, to: 1.15, dy: .004, seg: 16 }); }
   if (face === 5) lathe([[.060, -.165], [.074, -.110], [.080, -.062], [.079, -.030]], 11, { long: 1.36, from: -1.75, to: 1.75, dy: .006, seg: 20 });
   if (face === 6) ballAt(0, front + .046, -.036, .021, 5);
-  if (!ix.length) return null; const n = P.length, b = new ArrayBuffer(n * 24), s16 = new Int16Array(b), u8 = new Uint8Array(b), i8 = new Int8Array(b); P.forEach((p, i) => { const o = i * 24; for (let k = 0; k < 3; k++) { s16[i * 12 + k] = p[k] / 2.2 * 32767; i8[o + 8 + k] = p[3 + k] * 127; } u8[o + 6] = p[6]; u8[o + 7] = p[7] * 255; u8[o + 12] = bone; u8[o + 16] = 255; }); return { rows: u8, ix: Uint32Array.from(ix) };
+  if (!ix.length) return null; const n = P.length, b = new ArrayBuffer(n * 24), s16 = new Int16Array(b), u8 = new Uint8Array(b), i8 = new Int8Array(b); P.forEach((p, i) => { const o = i * 24; for (let k = 0; k < 3; k++) { s16[i * 12 + k] = p[k] / 2.2 * 32767; i8[o + 8 + k] = p[3 + k] * 127; } u8[o + 6] = p[6]; u8[o + 7] = p[7] * 255; u8[o + 12] = bone; u8[o + 16] = 255; }); return { rows: u8, ix: Uint32Array.from(ix), top: P.reduce((m, q) => Math.max(m, q[2]), 0) };
 }

@@ -43,7 +43,7 @@ export class BodyView {
   compile(defs) { const g = this.gfx; this.pBody = g.program('body', BODY_VS, BODY_FS, defs); this.pCast = g.program('body shadow', BODY_CAST, SHADE_FS, defs); }
   bonesOf(girl) { return new Bones({ joints: this.people.people[girl ? 'female' : 'male'].joints, parent: this.people.parent, bones: this.people.bones }); }
   bonesFor(kind) { return new Bones(this.monsters[kind]); }
-  hat(kind, face, girl) { const k = `${kind}/${face}/${girl}`; let h = this.hats.get(k); if (h === undefined) { const e = this.people.people[girl ? 'female' : 'male'], r = hatRows(kind, face, e.eye, e.tall, this.people.bones.indexOf('head')); h = null; if (r) h = { vao: this.arr(this.gfx.buffer(r.rows), this.gfx.buffer(r.ix, true)), n: r.ix.length }; this.hats.set(k, h); } return h; }
+  hat(kind, face, girl) { const k = `${kind}/${face}/${girl}`; let h = this.hats.get(k); if (h === undefined) { const e = this.people.people[girl ? 'female' : 'male'], r = hatRows(kind, face, e.eye, e.tall, this.people.bones.indexOf('head')); h = null; if (r) h = { vao: this.arr(this.gfx.buffer(r.rows), this.gfx.buffer(r.ix, true)), n: r.ix.length, top: r.top }; this.hats.set(k, h); } return h; }
   /** { person | monster (kind), bones, m (world matrix), glow, noHead, dim } */
   add(b) { this.list.push(b); }
   clear() { this.list.length = 0; }
