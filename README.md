@@ -1,10 +1,10 @@
 # Headlights
 
-Night drives with friends, by a six-digit code. Something is out there. **One HTML file, no installation, works offline.**
+Drive with friends, by a six-digit code: past neon hotels on a beach at sunset, or through a forest at night where something runs beside you. **One HTML file, no installation, works offline.**
 
-![In the cockpit of the VARG R4: the driver changes gear, outside a wet road through an autumn forest](docs/cockpit.jpg)
+![A rally car drives through a street of the coast city at sunset: neon signs, palms, parked cars, a wet road that mirrors all of it](docs/beach.jpg)
 
-A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt so that it runs on weak school computers and is played together. Its car, its cockpit, its driver, its forest and its road are the real ones from RallyBench, made small enough for that. So are its breaking windscreen and the recorded sounds of its crashes. Everything else is new: rooms, crews with pistols, monsters, short films, a million worlds, twelve more cars.
+A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt so that it runs on weak school computers and is played together. Its car, its cockpit, its driver, its forest and its road are the real ones from RallyBench, made small enough for that. So are its breaking windscreen and the recorded sounds of its crashes. Everything else is new: a city by the sea, rooms, crews with pistols, monsters, short films, a million worlds, twelve more cars.
 
 ## Play
 
@@ -52,6 +52,14 @@ Computers need the internet for a moment to find each other. Then they talk dire
 
 They turn up in short films as well: how it begins, the first time it comes for you, how you get out, and how you don't. **Space** skips them; *Settings → Driving* turns them off.
 
+### Palmera Beach
+
+![The beach road by day: hotels in pastel colours, palms, umbrellas, people, a big wheel on the pier](docs/city.jpg)
+
+The first world you see, and the land behind every code that begins with 9. Hotels with neon along the beach, motels and shops behind them, glass towers downtown, a pier with a big wheel. Behind lit windows there are rooms. Cars stand at the kerb, others drive: they wait when you are in the way, and one that you hit rolls off and stands there blinking. People walk, sit under umbrellas and lie in the sand. They always jump aside in time, and from a monster they run. *Rules → World → Other cars in the city* says how much traffic there is.
+
+All of it is invented and made for this game, or public domain. There is nothing in it from any other game.
+
 ### The back seat
 
 Eight rounds, then it reloads. Mouse or arrow keys aim, a click or **Space** shoots, **R** reloads, the right button or **Shift** aims carefully. Look to your side and you lean out of the window. Every hit makes the monster stumble, the head counts more, and when it has had enough it goes down for a while. Trees stop bullets. Playing alone, **F** takes you into the back while the car drives itself, and to the wheel again.
@@ -63,6 +71,8 @@ The windscreen cracks where you hit your head on the world, then all over, then 
 ![From the driver's seat in the rain: a cracked windscreen](docs/glass.jpg)
 
 ## Driving
+
+![In the cockpit of the VARG R4: the driver changes gear, outside a wet road through an autumn forest](docs/cockpit.jpg)
 
 Choose how much you do yourself, before a round or with **G** while driving:
 
@@ -83,8 +93,8 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 * **13 cars**: paint, finish, patterns, numbers, rims, lamps, horns, a duck for the roof, and tuning. The VARG R4 of RallyBench too: other colours, other stripes, your number on the door.
 * **You**: body, face, hair, hats, clothes, height. Among them the helmet and the race suit of RallyBench's driver, in your colours.
 * **The world**: the leader of a room turns land, weather, roads, monsters, gravity, grip, fog and the text on the signs, for everybody.
-* **Every land looks different to the horizon**: wooded hills, snow peaks, mesas, farms, a skyline with lit windows, and a printed map with contour lines for each of its million worlds.
-* **Say it in words**: type *snowy storm, giant spiders, low gravity*. Any other word is a world of its own: type your name.
+* **Every land looks different to the horizon**: wooded hills, snow peaks, mesas, farms, open sea on one side and a skyline on the other, under clouds that were photographed, and a printed map with contour lines for each of its million worlds.
+* **Say it in words**: type *snowy storm, giant spiders, low gravity* or *beach at sunset, rush hour*. Any other word is a world of its own: type your name.
 
 ![Thirteen cars on a sunny forest road](docs/cars.jpg)
 

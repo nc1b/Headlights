@@ -20,6 +20,8 @@ From [Poly Haven](https://polyhaven.com), public domain (CC0). Every page there 
 
 * Through RallyBench: leaves_forest_ground, forrest_ground_01, forest_leaves_02, brown_mud_rocks_01, rocky_gravel, pine_bark, knotted_pine_bark, bark_brown_02, mossy_rock
 * New here: snow_02, red_sand, cracked_red_ground, burned_ground_01, rock_face_03, concrete_pavement_02, farm_soil, withered_grass, red_laterite_soil_stones; and the pistol: [Service Pistol](https://polyhaven.com/a/service_pistol), thinned out
+* The skies: [the_sky_is_on_fire](https://polyhaven.com/a/the_sky_is_on_fire), from which the houses and lamps at its edge were taken out, [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), [overcast_soil_puresky](https://polyhaven.com/a/overcast_soil_puresky), [mud_road_puresky](https://polyhaven.com/a/mud_road_puresky) (`tools/sky/bake.py`)
+* The surfaces of the coast city: white_stucco, painted_plaster_wall, brick_wall_04, concrete_wall_006, patio_tiles, square_concrete_pavers, clean_asphalt
 
 ## People: MakeHuman
 
@@ -29,7 +31,7 @@ The hands that hold the pistol are theirs as well (`tools/gun/make.py`). And so 
 
 ## Made for this game
 
-Twelve of the thirteen cars, all rims but one, skulls, antlers, eight legs, hats, houses, signs, cactus, corn and mushrooms are made by the scripts in `tools/`. All brands, names and number plates are invented; if one of them exists, that is chance. Engines, tyres, wind, weather and the music are computed while you play.
+Twelve of the thirteen cars, all rims but one, skulls, antlers, eight legs, hats, houses, signs, cactus, corn and mushrooms are made by the scripts in `tools/`. So is the coast city: its walls with their windows and the rooms behind them (`tools/facades/`), palms, hedges, its street, and its people, who are photographs of the game's own figures (`tools/coast/`). All brands, names and number plates are invented; if one of them exists, that is chance. Engines, tyres, wind, weather and the music are computed while you play.
 
 ## Voices and shots: OpenGameArt
 
