@@ -7,14 +7,14 @@ const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7
 const P = {
   ground: [1, { uTile: 0, uCorner: 4, uLayer: 6, uMetres: 10, uTint: 14, uEmber: 26, uOpen: 27, uGlow: 28 }, 29, ['uNoise', 'uGroundTex'], 4],
   road: [2, { uAt: 0, uRoad: 3, uRoad2: 7, uRoadTint: 11, uOpen: 14, uGlow: 15 }, 16, ['uNoise', 'uGroundTex', 'uTex'], 1],
-  water: [3, { uAt: 0 }, 4, ['uNoise'], 3],
+  water: [3, { uAt: 0, uShore: 4 }, 8, ['uNoise'], 3],
   plant: [4, { uLo: 0, uSize: 3, uLeaf: 6, uStem: 15, uKind: 19 }, 23, ['uGroundTex'], 2],
   'plant card': [6, { uTable: 0, uKind: 384, uFall: 388 }, 392, [], 2],
-  car: [7, { uModel: 0, uSize: 16, uMat: 20, uMatB: 100, uSheet: 180, uFinish: 200, uTyre: 204, uBand: 208, uCare: 211, uClip: 215, uPane: 216, uStar: 220, uDentP: 224, uDentN: 256 }, 288, ['uDecal', 'uNoise'], 0],
-  skin: [5, { uModel: 0, uSize: 16, uFinish: 20, uCare: 24, uGlow: 28, uHue: 36, uDentP: 39, uDentN: 71 }, 103, ['uDecal', 'uTex', 'uNoise'], 0],
+  car: [7, { uModel: 0, uSize: 16, uMat: 20, uMatB: 100, uSheet: 180, uFinish: 200, uTyre: 204, uBand: 208, uCare: 211, uClip: 215, uPane: 216, uStar: 220, uDentP: 224, uDentN: 256, uShade: 288 }, 289, ['uDecal', 'uNoise'], 0],
+  skin: [5, { uModel: 0, uSize: 16, uFinish: 20, uCare: 24, uGlow: 28, uHue: 36, uDentP: 39, uDentN: 71, uShade: 103 }, 104, ['uDecal', 'uTex', 'uNoise'], 0],
   'car patch': [8, { uModel: 0, uSize: 16 }, 20, [], 6], flare: [9, { uAt: 0, uTint: 4 }, 8, [], 6],
-  body: [10, { uModel: 0, uSize: 16, uBone: 20, uZone: 344, uWho: 408, uFace: 412, uStyle: 416, uTrim: 420, uEyeAt: 423 }, 427, ['uTex', 'uTex2', 'uNoise'], 0],
-  thing: [11, { uAt: 0, uTurn: 3, uOwn: 19, uDark: 20, uPulse: 21 }, 22, ['uSigns', 'uNoise'], 0],
+  body: [10, { uModel: 0, uSize: 16, uBone: 20, uZone: 344, uWho: 408, uFace: 412, uStyle: 416, uTrim: 420, uEyeAt: 423, uShade: 427 }, 428, ['uTex', 'uTex2', 'uNoise'], 0],
+  thing: [11, { uAt: 0, uTurn: 3, uOwn: 19, uDark: 20, uPulse: 21 }, 22, ['uSigns', 'uNoise', 'uWalls'], 0],
   beam: [12, { uAt: 0, uTint: 4 }, 8, [], 6], bits: [13, { uRight: 0, uUp: 3 }, 6, [], 6], drops: [14, { uFall: 0, uMove: 4 }, 7, [], 6], sky: [0, { uRays: 0, uHeaven: 9, uBolt: 13, uZenith: 17, uRim: 20, uPano: 23, uPhoto: 26 }, 28, ['uNoise'], 5],
 };
 const KIND = { 0: 4, 1: 2, 2: 2, 3: 2, 4: 1, 5: 1 };
@@ -65,7 +65,7 @@ export class SoftGfx {
   /** The numbers that everything sees. A picture begins with them. */
   frame(F) { const l = this.head ??= new List(); l.n = 0; l.put(OP.FRAME); l.floats(F.d); const v = Math.tan(F.fov / 2); l.floats([...F.axes[0], ...F.axes[1], ...F.axes[2], v * F.aspect, v, F.near]); while (l.n < 177) l.put(0); }
   gather(out, w, h, side) { // everything that was asked for, in the order that saves most work: near and small things first, the ground later, then the fog, and at last whatever one can see through
-    out.add(this.subs); out.add(this.head); out.put(OP.VIEW, w, h, 0, w, 0, 0, 0, 0, 0, 0); const spot = out.n - 10; if (side < 0 && this.masked) out.put(OP.HIDE); for (const k of [0, 1, 2, 3, 4, 7]) out.add(this.passes[k]); const s = this.sky; out.put(OP.RESOLVE, this.skyTex ?? 0, s ? s.length : 0, side >= 0 ? 1 : 0, this.farTex ?? 0, this.photoTex ?? 0); if (s) out.floats(s); if (side >= 0) out.put(OP.SIDE, side); else out.add(this.passes[6]); for (const l of this.passes) l.n = 0; this.subs.n = 0; this.sky = null; return spot;
+    out.add(this.subs); out.add(this.head); out.put(OP.VIEW, w, h, 0, w, 0, 0, 0, 0, 0, 0); const spot = out.n - 10; if (side < 0 && this.masked) out.put(OP.HIDE); for (const k of this.seaLast ? [0, 1, 2, 4, 3, 7] : [0, 1, 2, 3, 4, 7]) out.add(this.passes[k]); /* the sea lies beside the ground, black pools in the wood lie before it */ const s = this.sky; out.put(OP.RESOLVE, this.skyTex ?? 0, s ? s.length : 0, side >= 0 ? 1 : 0, this.farTex ?? 0, this.photoTex ?? 0); if (s) out.floats(s); if (side >= 0) out.put(OP.SIDE, side); else out.add(this.passes[6]); for (const l of this.passes) l.n = 0; this.subs.n = 0; this.sky = null; return spot;
   }
   /** From light to the screen: the curve of the greys, and a cube of what colours add to it. */
   film(c, n, top, fit) { this.now.put(OP.FILM, n); this.now.floats([top, ...fit]); this.now.raw(restOf(c, n, fit)); }

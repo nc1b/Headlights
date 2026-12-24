@@ -11,6 +11,7 @@ import { CarView } from './cars.js';
 import { ThingView } from './things.js';
 import { BodyView } from './bodies.js';
 import { BitView } from './bits.js';
+import { Shade } from '../world/shade.js';
 import { GROUND_LAYERS, landOf, skyOf, underTrees } from '../world/lands.js';
 import { cubeOf, LOOKS, TOP } from '../core/film.js';
 
@@ -23,14 +24,14 @@ export const TIERS = [
 ];
 
 /** What is different for our own engine: every pixel and every leaf costs time that the game itself needs too. steps: distances at which trees change; cars: at which cars do. */
-const OWN = [{ small: 24, share: .55, see: .62, px: .42, steps: [7, 7, 22], cars: [6.2, 18], lamps: 5 }, { small: 40, share: .8, see: .75, px: .62, steps: [12, 12, 30], cars: [8, 24], lamps: 6 }, { small: 56, share: 1, see: .9, px: .95, steps: [16, 18, 40], cars: [12, 32], lamps: 6 }, { small: 72, share: 1, see: 1, px: 1.6, steps: [20, 28, 56], cars: [16, 42], lamps: 6 }].map((t) => ({ ...t, ground: 128, shadow: 0 }));
+const OWN = [{ small: 24, share: .55, see: .62, px: .42, steps: [7, 7, 22], cars: [6.2, 18], lamps: 5 }, { small: 40, share: .8, see: .75, px: .62, steps: [12, 12, 30], cars: [8, 24], lamps: 6 }, { small: 56, share: 1, see: .9, px: .95, steps: [16, 18, 40], cars: [12, 32], lamps: 6 }, { small: 72, share: 1, see: 1, px: 1.6, steps: [20, 28, 56], cars: [16, 42], lamps: 6 }].map((t, i) => ({ ...t, ground: i ? 256 : 128, shadow: 0 }));
 
 /** More points than this the fine picture of our own engine never has: a full window of 1920 x 1080. */
 const FULL = 2.08e6;
 export class Scene {
   /** crew: the threads of the engine in src/soft/ that draws without WebGL, or nothing. */
   constructor(canvas, packs, tier, crew = null) {
-    this.packs = packs; this.tier = tier; this.T = TIERS[tier]; const g = this.gfx = crew ? new SoftGfx(canvas, crew) : new Gfx(canvas, this.T.edges), gl = g.gl; this.canvas = g.sheet ?? canvas; if (g.own) this.T = { ...this.T, ...OWN[tier] }; this.lite = tier === 0 && g.soft && !g.own; if (this.lite) this.T = { ...this.T, small: 14, share: .4, see: .55, defs: this.T.defs + '#define LITE\n' }; this.frame = new Frame(g); this.pictures = this.paint(); this.land = new LandView(g, this.pictures); this.plants = new PlantField(g, packs.plants, this.pictures, packs.flora); this.sky = new Sky(g, this.pictures); this.cars = new CarView(g, packs.cars, this.pictures, packs.varg); this.env = g.own ? new SoftEnv(g, (scene, i, eye, light) => drawSide(scene, i, eye, light, () => {})) : new Env(g, [32, 64, 128, 256][tier]); this.things = new ThingView(g, this.pictures); this.bodies = new BodyView(g, packs.people, packs.monsters, packs, this.pictures, tier > 1 && !g.own); this.bits = new BitView(g); this.extras = [this.things, this.bodies, this.cars, this.bits];
+    this.packs = packs; this.tier = tier; this.T = TIERS[tier]; const g = this.gfx = crew ? new SoftGfx(canvas, crew) : new Gfx(canvas, this.T.edges), gl = g.gl; this.canvas = g.sheet ?? canvas; if (g.own) this.T = { ...this.T, ...OWN[tier] }; this.lite = tier === 0 && g.soft && !g.own; if (this.lite) this.T = { ...this.T, small: 14, share: .4, see: .55, defs: this.T.defs + '#define LITE\n' }; this.frame = new Frame(g); this.pictures = this.paint(); this.land = new LandView(g, this.pictures); this.plants = new PlantField(g, packs.plants, this.pictures, packs.flora); this.sky = new Sky(g, this.pictures); this.cars = new CarView(g, packs.cars, this.pictures, packs.varg); this.env = g.own ? new SoftEnv(g, (scene, i, eye, light) => drawSide(scene, i, eye, light, () => {})) : new Env(g, [32, 64, 128, 256][tier]); this.things = new ThingView(g, this.pictures, packs.walls, tier > 0); this.bodies = new BodyView(g, packs.people, packs.monsters, packs, this.pictures, tier > 1 && !g.own); this.bits = new BitView(g); this.extras = [this.things, this.bodies, this.cars, this.bits];
     this.noShadow = g.texture(4, 4, { depth: true }); if (this.T.shadow) { const n = this.T.shadow; this.shadowTex = g.texture(n, n, { depth: true }); this.shadowFbo = g.target([], this.shadowTex); } this.shadowM = M.make(); this.scale = 1; this.lost = false; for (const x of [this.land, this.plants, this.sky, ...this.extras]) x.compile(this.T.defs);
     gl.clearColor(0, 0, 0, 1); this.stats = {};
   }
@@ -39,12 +40,14 @@ export class Scene {
     if (P.groundBytes) { // alpha is a height, not see-through: that's why the picture is taken apart by hand and not by a canvas
       const f = k / n, src = P.groundBytes, d = new Uint8Array(n * n * 4); for (let l = 0; l < GROUND_LAYERS; l++) { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let q = 0; q < 4; q++) { let s = 0; for (let j = 0; j < f; j++) for (let i = 0; i < f; i++) s += src[((l * k + y * f + j) * k + x * f + i) * 4 + q]; d[(y * n + x) * 4 + q] = s / (f * f); } g.fill(ground, d, n, n, l); }
     } g.shrink(ground);
-    const m = 256, noise = g.texture(m, m, { mips: true, repeat: true }); g.fill(noise, clouds(m), m, m); g.shrink(noise); const less = this.tier === 0 ? 2 : 1, rw = P.road.width / less, rh = P.road.height / less, road = g.texture(rw, rh, { mips: true, repeat: true, aniso: [1, 4, 8, 16][this.tier] }); g.fill(road, less > 1 && !g.own ? resized(P.road, rw, rh) : P.road, rw, rh); g.shrink(road); return { ground, noise, road };
+    const m = 256, noise = g.texture(m, m, { mips: true, repeat: true }); g.fill(noise, clouds(m), m, m); g.shrink(noise); return { ground, noise, road: null };
   }
+  /** The picture of the roads: the country road, or the street of the city. */
+  pave(street) { if (this.paved === street) return; this.paved = street; const g = this.gfx, p = this.packs[street ? 'street' : 'road'], less = this.tier === 0 ? 2 : 1, w = p.width / less, h = p.height / less; if (this.pictures.road) g.gl.deleteTexture(this.pictures.road); const t = this.pictures.road = g.texture(w, h, { mips: true, repeat: true, aniso: [1, 4, 8, 16][this.tier] }); g.fill(t, less > 1 && !g.own ? resized(p, w, h) : p, w, h); g.shrink(t); }
   /** Which film is in the camera: one for each kind of light, a harder one from inside the car, as in the original. */
   film(name, inside) { const key = inside && name === 'day' ? 'seat' : name; if (key === this.filmKey) return; this.filmKey = key; const look = LOOKS[key], c = (this.films ??= {})[key] ??= cubeOf(this.packs.film, look, 32); this.gfx.film(c, 32, TOP, look.fit); }
   /** Another world. */
-  open(ground, things) { this.ground = ground; this.things.open(things); this.world = ground.world; this.look = landOf(this.world); this.air = skyOf(this.world); this.land.open(ground); this.sky.open(this.world, this.look, this.air); this.plants.open(ground, this.tier); const corn = this.look.corn; this.small = this.T.small * (corn ? 1.6 : 1); this.share = Math.min(1, this.T.share * (corn ? 2.4 : 1)); this.see = Math.min(this.air.see * this.T.see * (this.world.see ?? 1), 420); }
+  open(ground, things) { this.ground = ground; this.gfx.seaLast = !!ground.shore; this.world = ground.world; this.look = landOf(this.world); this.air = skyOf(this.world); this.pave(!!this.look.road.street); ground.shade = things.boxes.length ? new Shade(things, this.air) : null; this.things.open(things, ground.shade); this.land.open(ground); this.sky.open(this.world, this.look, this.air); this.plants.open(ground, this.tier); const corn = this.look.corn; this.small = this.T.small * (corn ? 1.6 : 1); this.share = Math.min(1, this.T.share * (corn ? 2.4 : 1)); this.see = Math.min(this.air.see * this.T.see * (this.world.see ?? 1), 420); }
   /** Pixels of the canvas for its size on the page; returns true if it changed. */
   fit() {
     const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2), w0 = Math.max(1, c.clientWidth), h0 = Math.max(1, c.clientHeight), own = this.gfx.own, full = Math.min(dpr, Math.sqrt((own ? FULL : this.T.px * 1e6) / (w0 * h0))); let k = full * this.scale, w = Math.max(160, Math.round(w0 * k)), h = Math.max(90, Math.round(h0 * k));

@@ -19,4 +19,4 @@ def lay(name, k, out, quality):
     print(out, both.shape, (A / out).stat().st_size)
 
 
-lay('ground.webp', 4, 'ground-flat.webp', 88)
+lay('ground.webp', 2, 'ground-flat.webp', 84)

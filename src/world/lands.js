@@ -1,8 +1,8 @@
 // The ten lands and the ten skies. Everything that makes a place look, feel and drive the way it does is a number in here.
 // Ground pictures by number (assets/ground.webp, tools/convert/textures.py):
-export const G = { litter: 0, moss: 1, turf: 2, mud: 3, gravel: 4, needles: 5, tarmac: 6, snow: 7, sand: 8, cracked: 9, burnt: 10, rock: 11, paving: 12, soil: 13, drygrass: 14, barkSpruce: 15, barkBirch: 16, barkRock: 17, barkWood: 18, stones: 19 };
-export const GROUND_LAYERS = 20;
-/** Roads: dirt, soft = what the tyres get to know; lines = paint on it; grip = share of what dry tarmac gives. */
+export const G = { litter: 0, moss: 1, turf: 2, mud: 3, gravel: 4, needles: 5, tarmac: 6, snow: 7, sand: 8, cracked: 9, burnt: 10, rock: 11, paving: 12, soil: 13, drygrass: 14, barkSpruce: 15, barkBirch: 16, barkRock: 17, barkWood: 18, stones: 19, beach: 20, slabs: 21 };
+export const GROUND_LAYERS = 22;
+/** Roads: dirt, soft = what the tyres get to know; lines = paint on it; grip = share of what dry tarmac gives; street: with gutters and places for parked cars (tools/coast/street.py), as far as the kerb. */
 const TARMAC = { layer: G.tarmac, tile: 1.5, dirt: .06, lines: 1, crack: 1, tint: [1, 1, 1], edge: .85 }, GRAVEL = { layer: G.gravel, tile: 1.7, dirt: .85, lines: 0, crack: 0, tint: [.92, .84, .74], edge: 1 }, DIRT = { layer: G.mud, tile: 2.2, dirt: 1, lines: 0, crack: 0, tint: [1, .95, .9], edge: 1 };
 
 // colour of leaves: three rows of a matrix on linear colours. The plants come in autumn colours; this is how they turn green, white, or something else
@@ -42,9 +42,8 @@ export const LANDS = [
   { name: 'Neon woods', about: 'Everything glows. Nobody knows why', hills: 13, rough: 1.2, ditch: .45, soft: .8, layers: [G.moss, G.needles, G.gravel, G.litter], tiles: [2.6, 1.6, 1.4, 2], tints: [[.3, .45, .8], [.35, .3, .6], [.4, .4, .6], [.4, .3, .7]], road: { ...TARMAC, tint: [.55, .58, .85] }, leaf: ODD, needle: [.1, .2, .5, .05, .5, .3, .3, .7, .4], glow: 1,
     wood: .85, trees: [[DEEP, 20, 3, 160, 0, 0, .85, 1.15], [EDGE, 26, 3.8, 160, 30, .25, .85, 1.15], [BIRCHES, 26, 2.6, 160, 30, .25, .85, 1.25], [BUSHES, 34, 2, 30, 14, .3, .8, 1.3], [YOUNG, 10, 2.6, 60, 20, .5, .7, 1.2], [ROCKS, 3, 2.5, 120, 24, .4, .6, 1.4]],
     small: [[VERGE, 1000, .15, 1.7, 0, 0, .8, 1.3], [FERNS, 260, 1.6, 90, 9, .2, .85, 1.3], [BERRIES, 150, 2.6, 90, 9, .3, .8, 1.2], [['mushrooms'], 170, .7, 60, 7, .4, .9, 2.1]] },
-  { name: 'Night city', about: 'Empty streets, lit windows, wet tarmac', hills: 3, flat: true, ditch: 0, soft: .1, layers: [G.paving, G.paving, G.tarmac, G.turf], tiles: [3, 3, 2, 2], tints: [[.62, .63, .68], [.55, .56, .6], [.6, .6, .65], [.5, .55, .4]], road: { ...TARMAC, tint: [.62, .63, .68], lines: 2, crack: .8, edge: 0 }, leaf: SUMMER, needle: DARK, city: true,
-    trees: [[['rowan_a', 'birch_d', 'birch_b'], 2.2, 2.2, 5, 0, 0, .9, 1.1]],
-    small: [[VERGE, 24, 1.8, 10, 4, .7, .6, .9]] },
+  { name: 'Palmera Beach', about: 'Palms, neon and the sea. Everybody is out tonight', hills: .7, flat: true, ditch: 0, soft: .1, water: -2.1, coast: true, layers: [G.slabs, G.slabs, G.tarmac, G.beach], tiles: [3, 3, 2, 2.6], tints: [[1.10, 1.04, .97], [1.12, .98, .89], [1.1, 1.1, 1.1], [.98, .95, .90]], road: { ...TARMAC, lines: 2, edge: 2.45, street: 1 }, leaf: SUMMER, needle: DARK, city: true,
+    trees: [[['palm_tall', 'palm_royal', 'palm_coco'], 0, 5, 160, 0, 0, 1, 1]], small: [[['palm_low', 'bush_a', 'bush_b', 'bush_c', 'hedge', 'agave'], 0, 5, 90, 0, 0, 1, 1]] }, // all of them are planted by hand: src/world/coast.js
 ];
 
 /** The ten skies. Light in the units of RallyBench's film, where the open sky of its grey day gives .40 from above. sun: height and compass direction in degrees, its light; up: light of the open sky; zenith, rim: what the sky looks like above and at the horizon;
