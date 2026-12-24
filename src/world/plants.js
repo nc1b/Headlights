@@ -1,9 +1,11 @@
 // What grows and lies where: for each square of the world, always the same from the same seed.
 import { Dice, hash, noise } from '../core/math.js';
 export const TILE = 32;
-/** Kinds that something bumps into: radius of the trunk or stone for a scale of 1, how high. */
-const TRUNK = { spruce_edge_a: .17, spruce_edge_b: .12, spruce_edge_c: .2, spruce_deep_a: .17, spruce_deep_b: .2, spruce_deep_c: .15, bare_spruce: .17, bare_pine: .19, bare_birch: .11, bare_young: .07, pine_a: .19, pine_b: .16, birch_a: .13, birch_b: .09, birch_c: .11, birch_d: .07, rowan_a: .07, young_spruce_c: .045, cactus_a: .24, cactus_b: .2 }, STONE = { boulder_b: .42, boulder_c: .62, boulder_d: .85, boulder_e: 1.25, log_a: .3, log_c: .3, stump_a: .36, stump_c: .45, root_plate_a: 1.1 };
+/** What one bumps into, everything taller than a knee: radius of the trunk or stone for a scale of 1. TRUNK stops a car, YOUNG bends and snaps, a BUSH drags at it (radius of what is dense in it). */
+export const TRUNK = { spruce_edge_a: .17, spruce_edge_b: .12, spruce_edge_c: .2, spruce_deep_a: .17, spruce_deep_b: .2, spruce_deep_c: .15, bare_spruce: .17, bare_pine: .19, bare_birch: .11, pine_a: .19, pine_b: .16, birch_a: .13, birch_b: .09, birch_c: .11, cactus_a: .24, cactus_b: .2 }, YOUNG = { birch_d: .065, rowan_a: .06, bare_young: .06, young_spruce_c: .05, small_birch_a: .04, young_spruce_b: .035, sapling_b: .02 }, BUSH = { shrub_a: .8, shrub_b: .6, shrub_c: .95 }, STONE = { boulder_b: .42, boulder_c: .62, boulder_d: .85, boulder_e: 1.25, log_a: .3, log_c: .3, stump_a: .36, stump_c: .45, root_plate_a: 1.1 };
 
+/** Numbers per solid: x, y, radius, top, how (see car/chassis.js), kind of plant, its place in the list of that kind. */
+export const SOLID = 7;
 /** plants: name -> number (its place in the renderer's list). Trees and stones once and for all; the small stuff only for squares nearby. */
 export class Scatter {
   constructor(ground, names) { this.ground = ground; this.land = ground.land; this.names = names; this.seed = ground.world.seed * 31 + ground.world.land * 7 + 11; this.dense = ground.world.plants ?? 1; }
@@ -17,7 +19,7 @@ export class Scatter {
         const cx = i % cells, cy = Math.floor(i / cells) % cells, x = x0 + (cx + d.next()) * step, y = y0 + (cy + d.next()) * step, kind = d.int(ids.length), scale = d.range(s0, s1), turn = d.next(), tint = d.next(), keep = d.next(); if (keep > share) continue;
         if (clump) { const c = noise(x / clump, y / clump, this.seed + gi * 13 + salt) * .5 + .5; if (c < empty) continue; } const about = over[Math.floor((y - y0) / 4) * 8 + Math.floor((x - x0) / 4)]; if (about < near - 3 || (far < 100 && about - 3 > far && about < 1e8) || (far < 60 && about > 1e8)) continue; const z = g.height(x, y), h = g.hit, r = near + (scale - 1) * .8; if (h.over < r || (far < 100 && h.over > far && h.over < 1e8)) continue; if (h.over > 1e8 && far < 60) continue; if (this.land.water !== undefined && z < this.land.water - .5) continue; if (this.blocked?.(x, y)) continue; if (solids && far > 100 && h.over > 34 && h.over < 1e8 && d.next() < Math.min(.72, (h.over - 34) / 50)) continue; /* deep in the wood nobody sees them */
         const id = ids[kind]; let l = out.get(id); if (!l) out.set(id, l = []); l.push(x, y, z - .03, turn, scale, Math.floor(tint * 15.99) << 4 | Math.round(Math.min(1.4, g.dusk(h.over)) * 15 / 1.4));
-        if (solids) { const name = kinds[kind % kinds.length], t = TRUNK[name], s = STONE[name]; if (t) solids.push(x, y, t * scale + .05, z + 6, 0); else if (s) solids.push(x, y, s * scale * .85, z + s * scale * .8, name[0] === 'b' ? 1 : 0); }
+        if (solids) { const name = kinds[kind % kinds.length], t = TRUNK[name], s = STONE[name], q = YOUNG[name], b = BUSH[name], put = (r, top, how) => solids.push(x, y, r, top, how, id, l.length / 6 - 1); if (t) put(t * scale + .05, z + 6, 0); else if (q) put(q * scale + .05, z + 3, 5); else if (b) put(b * scale, z + 1.2, 3); else if (s) put(s * scale * .85, z + s * scale * .8, name[0] === 'b' ? 1 : 0); }
       }
     }); return out;
   }

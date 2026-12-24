@@ -5,7 +5,7 @@ import { clean6 } from '../world/code.js';
 import { cleanCar, cleanPerson } from '../game/looks.js';
 export const MOST = 10, VERSION = 1;
 /** What guests may say to everybody; what they may ask of the host; what only the host says. */
-const PASSED = new Set(['look', 'say', 'pin']), ASKED = new Set(['lead', 'can', 'line', 'hit', 'down', 'seat']), SAID = new Set(['rules', 'round', 'state', 'hurt', 'over', 'seats']);
+const PASSED = new Set(['look', 'say', 'pin', 'fell']), ASKED = new Set(['lead', 'can', 'line', 'hit', 'down', 'seat']), SAID = new Set(['rules', 'round', 'state', 'hurt', 'over', 'seats']);
 const dice = (n) => [...crypto.getRandomValues(new Uint32Array(n))].map((x) => x % 10).join('');
 
 export class Rooms {

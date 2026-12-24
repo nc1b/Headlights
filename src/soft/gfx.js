@@ -9,7 +9,7 @@ const P = {
   road: [2, { uAt: 0, uRoad: 3, uRoad2: 7, uRoadTint: 11, uOpen: 14, uGlow: 15 }, 16, ['uNoise', 'uGroundTex', 'uTex'], 1],
   water: [3, { uAt: 0 }, 4, ['uNoise'], 3],
   plant: [4, { uLo: 0, uSize: 3, uLeaf: 6, uStem: 15, uKind: 19 }, 23, ['uGroundTex'], 2],
-  'plant card': [6, { uTable: 0, uKind: 384 }, 388, [], 2],
+  'plant card': [6, { uTable: 0, uKind: 384, uFall: 388 }, 392, [], 2],
   car: [7, { uModel: 0, uSize: 16, uMat: 20, uMatB: 100, uSheet: 180, uFinish: 200, uTyre: 204, uBand: 208, uCare: 211, uClip: 215 }, 216, ['uDecal', 'uNoise'], 0],
   skin: [5, { uModel: 0, uSize: 16, uFinish: 20, uCare: 24, uGlow: 28, uHue: 36 }, 39, ['uDecal', 'uTex', 'uNoise'], 0],
   'car patch': [8, { uModel: 0, uSize: 16 }, 20, [], 6], flare: [9, { uAt: 0, uTint: 4 }, 8, [], 6],

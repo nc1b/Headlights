@@ -2,6 +2,13 @@
 import io, json, sys, numpy as np
 from PIL import Image
 S = np.load('raw/flora.npy').astype(np.float32); C = S[..., 6]; m = json.load(open('raw/flora.json')); H, W = C.shape; H = H // 32 * 32 + (32 if H % 32 else 0); S = np.concatenate([S, np.zeros((H - S.shape[0], W, 7), np.float32)], 0); C = S[..., 6]; m['size'] = [W, H]
+# whatever grows below the trees stands on uneven ground, one plant nearer than the next: without this every clump would end in a straight line
+R = np.random.RandomState(5)
+for K in m['kinds'].values():
+    if K['tree']: continue
+    for page, x, y, w, h in K['at']:
+        t = np.arange(w) / w; low = sum(R.rand() * np.sin(2 * np.pi * (n * t + R.rand())) for n in (2, 3, 5, 7)); low = (low - low.min()) / np.ptp(low); fine = np.convolve(R.rand(w + 8), np.ones(5) / 5, 'same')[4:-4]; cut = h * (.015 + .125 * low + .055 * fine); rows = np.arange(h)[:, None]; S[page * 2048 + y:page * 2048 + y + h, x:x + w] *= np.clip((h - cut[None] - rows) / 2, 0, 1)[..., None].astype(np.float32)
+C = S[..., 6]
 def half(x): return (x[0::2, 0::2] + x[1::2, 0::2] + x[0::2, 1::2] + x[1::2, 1::2]) / 4
 def up(x): return np.repeat(np.repeat(x, 2, 0), 2, 1)
 h = half(S); hc = np.maximum(h[..., 6:], 1e-4); L = np.where(h[..., 6:] > .004, h[..., 3:6] / hc, 0)
