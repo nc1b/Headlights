@@ -57,11 +57,13 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 ## Change everything
 
 * **13 cars**: paint, finish, patterns, numbers, rims, lamps, horns, a duck for the roof, and tuning. The VARG R4 of RallyBench too: other colours, other stripes, your number on the door.
-* **You**: body, face, hair, hats, clothes, height.
+* **You**: body, face, hair, hats, clothes, height. Among them the helmet and the race suit of RallyBench's driver, in your colours.
 * **The world**: the leader of a room turns land, weather, roads, monsters, gravity, grip, fog and the text on the signs, for everybody.
 * **Say it in words**: type *snowy storm, giant spiders, low gravity*. Any other word is a world of its own: type your name.
 
 ![Thirteen cars on a sunny forest road](docs/cars.jpg)
+
+![Four people beside a rally car: a driver with helmet, someone in a field jacket, someone in dungarees with a cowboy hat, a skeleton with a pumpkin for a head](docs/people.jpg)
 
 ![The start page: a driver beside a white rally car, evening sun in the forest](docs/start.jpg)
 
@@ -73,7 +75,7 @@ Many schools switch 3D (WebGL) off in their browsers, and a browser without a gr
 
 ![Two moments, each drawn twice: a car on a forest road in the evening sun and in the rain](docs/both.jpg)
 
-Measured without any graphics card, in a window of 1366 × 768: with four processor cores at 2.8 GHz 48 to 55 pictures a second, also in a daytime race with six cars; with only two of these cores 37 to 48. To get there, it draws the world with fewer points than the window has (560 to 750 across with four cores, 360 to 520 with two) and enlarges it. The cockpit, the map and all writing stay sharp. The pictures on this page have every point, so on such a computer the world looks coarser than here.
+Measured without any graphics card, in a window of 1366 × 768: with four processor cores at 2.8 GHz 47 to 55 pictures a second, also in a daytime race with six cars; with only two of these cores 37 to 48. To get there, it draws the world with fewer points than the window has (540 to 800 across with four cores, 360 to 520 with two) and enlarges it. The cockpit, the map and all writing stay sharp. The pictures on this page have every point, so on such a computer the world looks coarser than here.
 
 *Settings → This computer* says what draws on yours, *Settings → Picture* lets you choose. A browser that allows neither WebGL nor WebAssembly can't show the drive; reading the map for a friend works there too.
 
