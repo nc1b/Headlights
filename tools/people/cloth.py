@@ -2,24 +2,13 @@
 Patterns, folds and seams of the everyday clothes: MakeHuman's free models (CC0). The race suit is painted here, after the one that the driver of RallyBench wears (CC BY 4.0, @matthewabides).
 A point says how much of three colours it has: red = the colour of this piece, green = the second colour one has chosen, blue = white. Each as the root of (share / 1.6). So everything can have any colours, and light on folds is part of it.
 From the left: race suit (1024 x 1024); sweater and jacket, below T-shirt and overalls (512 x 512 each)."""
-import sys
+import pathlib, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as nd
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from human import unit, step, spread, noise
 PACK, RAW, FONT, OUT = sys.argv[1:5]; F = np.float32
-unit = lambda a: a / (np.linalg.norm(a, axis=-1, keepdims=True) + 1e-9); step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-
-
-def spread(d, K): # what lies on each point of the pattern: place, direction of the surface, how it runs on to the right and up
-    P, T, U, vt = d['P'].astype(F), d['T'], d['U'], d['vt'].astype(F); fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); N = np.zeros_like(P); [np.add.at(N, T[:, k], fn) for k in range(3)]; N = unit(N); q = np.stack([vt[:, 0] % 1.0000001, 1 - vt[:, 1] % 1.0000001], 1) * K
-    pos, nor, tu, tv, who = np.zeros((K, K, 3), F), np.zeros((K, K, 3), F), np.zeros((K, K, 3), F), np.zeros((K, K, 3), F), np.full((K, K), -1, np.int32)
-    for i, (t, u) in enumerate(zip(T, U)):
-        a, b, c = q[u]; D = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
-        if abs(D) < 1e-6: continue
-        x0, y0 = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int) - 1, 0); x1, y1 = np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 1, K - 1); X, Y = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5); w1 = ((X - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (Y - a[1])) / D; w2 = ((b[0] - a[0]) * (Y - a[1]) - (X - a[0]) * (b[1] - a[1])) / D; w0 = 1 - w1 - w2; m = (w0 >= -.02) & (w1 >= -.02) & (w2 >= -.02)
-        if not m.any(): continue
-        yy, xx = np.nonzero(m); yy += y0; xx += x0; w = np.stack([w0[m], w1[m], w2[m]], 1).astype(F); pos[yy, xx] = w @ P[t]; nor[yy, xx] = w @ N[t]; who[yy, xx] = i; e1, e2 = P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]; tu[yy, xx] = (e1 * (c[1] - a[1]) - e2 * (b[1] - a[1])) / D; tv[yy, xx] = -(e2 * (b[0] - a[0]) - e1 * (c[0] - a[0])) / D
-    return dict(pos=pos, nor=unit(nor), tu=tu, tv=tv, on=who >= 0, who=who)
 
 
 LIGHT = lambda n: .40 + .60 * (.5 + .5 * n[..., 2]) ** 1.15 # from above mostly
@@ -51,8 +40,6 @@ def everyday(name, src, size=512):
 
 
 # ---- the race suit
-def noise(x, y, seed): # smooth, about -1 .. 1, one bump per unit
-    r = np.random.default_rng(seed).random((64, 64)).astype(F) * 2 - 1; i, j = np.floor(x).astype(int), np.floor(y).astype(int); u, v = x - i, y - j; u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v); g = lambda a, b: r[(j + b) % 64, (i + a) % 64]; return (g(0, 0) * (1 - u) + g(1, 0) * u) * (1 - v) + (g(0, 1) * (1 - u) + g(1, 1) * u) * v
 ridge = lambda n: 1 - np.abs(n) * 2 # sharp crests, like cloth that is pushed together
 def words(t, px=200, wide=1.): f = ImageFont.truetype(FONT, px); b = f.getbbox(t); im = Image.new('L', (b[2] - b[0] + 8, b[3] - b[1] + 8)); ImageDraw.Draw(im).text((4 - b[0], 4 - b[1]), t, 255, font=f); return np.asarray(im.resize((round(im.width * wide), im.height))).astype(F) / 255
 def stamp(im, s, t, high): # im on a place given in metres: s to the right, t up, its middle at 0
