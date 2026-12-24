@@ -1,5 +1,7 @@
 // Hats, helmets and what one wears in the face: made of turned and bent sheets, measured from the eyes. Colours by number, see bodies.js: 10 and 11 = one's own two, 12 black, 13 gold, 14 orange, 15 grey.
 /** brim: hair above this height (from the eyes) is under the hat; whole: nothing of the head is seen. */
+/** How far each one stands above the head, m. */
+export const HAT_HIGH = [.01, .035, .035, .02, .035, .06, .07, .02, .10, .07, .20, .30];
 export const HAT = [{}, { whole: true }, { brim: .02 }, { brim: .035, dull: true }, { brim: .018, dull: true }, { brim: .045, dull: true }, { brim: .045, dull: true }, {}, { whole: true, dull: true }, { brim: .11 }, {}, { brim: .06 }];
 const TAU = Math.PI * 2;
 export function hatRows(kind, face, eye, tall, bone) {

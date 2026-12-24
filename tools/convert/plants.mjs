@@ -41,7 +41,7 @@ function thin(v, t, want) {
 const vbRows = vb.length / S;
 function order(rows_, hard, leaf) { const h = hard.flat(), l = leaf.flat(); const [first, count] = add(rows_, [...h, ...l]); return [first, count, h.length]; } // twigs and bark first: a bare tree draws only them
 for (const [name, [share, mid]] of Object.entries(TREES)) { const v = p.meta.variants[name], one = tris(v, 1), far = tris(v, 2); meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, lods: [thin(v, one, Math.round(one.length / 3 * share)), thin(v, one, mid), thin(v, far, 1e9)] }; }
-for (const name of SMALL) { const v = p.meta.variants[name]; meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, lods: [2, 3, 4].map((l) => thin(v, tris(v, l), 1e9)) }; }
+for (const name of SMALL) { const v = p.meta.variants[name]; meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, lods: [2, 3, 4].map((l) => thin(v, tris(v, l), 1e9)), fine: thin(v, tris(v, 1), 1e9) }; } // fine: for the first few metres, where a frond has to have leaflets
 for (const [name, ls] of Object.entries(HARD)) { const v = p.meta.variants[name]; meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, lods: ls.map((l) => thin(v, tris(v, l), 1e9)) }; }
 for (const [name, o] of Object.entries(OWN)) { const r = rowsOf(o.levels, S); meta[name] = { kind: o.kind, lo: r.lo, size: r.size, height: r.height, radius: r.radius, lods: r.levels.map((l) => { const hard = o.kind === 'cactus' ? l.ix.length : 0, [a, b] = add(l.rows, l.ix); return [a, b, hard]; }) }; }
 const all = new Uint8Array(nv * S); let o = 0; for (const b of verts) { all.set(b, o); o += b.length; }

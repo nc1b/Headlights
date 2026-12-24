@@ -43,6 +43,8 @@ void main() {
   vec3 s = mix(uEarth.rgb, uSky.rgb, n.z * .5 + .5) * ao; float nl = dot(n, uSunDir.xyz); s += uSunCol.rgb * (max(nl, 0.) + thin * max(-nl, 0.) * .5) * (.45 + .4 * ao); s += vLc * (abs(dot(n, vL)) * .5 + .3) * (.4 + .6 * ao); o = vec4(shine(c * s * vFog.a + vFog.rgb), 1.);
 }`;
 
+/** Drawn as leaves: 0 to 2 from near to far, 4 = the finest of small things right in front of you. 3 are the pictures. */
+const LEVELS = [4, 0, 1, 2];
 export class PlantField {
   constructor(gfx, pack, pictures) {
     const gl = gfx.gl; this.gfx = gfx; this.pictures = pictures; this.plants = pack.meta.plants; this.vb = gfx.buffer(pack.vb); this.ib = gfx.buffer(pack.ib, true); this.room = 9000; this.inst = gfx.buffer(this.room * 16, false, true); const S = 20;
@@ -54,8 +56,8 @@ export class PlantField {
 
   open(ground, tier) {
     this.tiles.clear(); const land = ground.land; this.land = land; this.kinds = []; this.names.clear(); this.tall = [];
-    const learn = (list, tall) => { for (const q of list) for (const k of q[0]) { const p = this.plants[k]; if (!p) continue; const bare = q[8] === 'bare', name = bare ? k + ':bare' : k; if (this.names.has(name)) continue; this.names.set(name, this.kinds.length); const tree = p.height > 1.9 && !/boulder|log|stump|root/.test(k); this.kinds.push({ name, p, bare, tree, tall, red: q[8] === 'red', cool: /spruce|pine|cactus/.test(k), hard: /boulder|log|stump|root|stick/.test(k), lods: p.lods, buckets: [] }); } };
-    learn(land.trees, true); learn(land.small, false); this.scatter = new Scatter(ground, this.names); this.scatter.blocked = ground.blocked; this.photograph(tier);
+    const learn = (list, tall) => { for (const q of list) for (const k of q[0]) { const p = this.plants[k]; if (!p) continue; const bare = q[8] === 'bare', name = bare ? k + ':bare' : k; if (this.names.has(name)) continue; this.names.set(name, this.kinds.length); const tree = p.height > 1.9 && !/boulder|log|stump|root/.test(k); this.kinds.push({ name, p, bare, tree, tall, red: q[8] === 'red', cool: /spruce|pine|cactus/.test(k), hard: /boulder|log|stump|root|stick/.test(k), frond: /bracken|fern/.test(k), lods: p.lods, buckets: [] }); } };
+    learn(land.trees, true); learn(land.small, false); this.scatter = new Scatter(ground, this.names); this.scatter.blocked = ground.blocked; this.fine = tier > 0; this.photograph(tier);
   }
   colours(at, k) { const gl = this.gfx.gl, L = this.land; gl.uniform3fv(at.uLo, k.p.lo); gl.uniform3fv(at.uSize, k.p.size); gl.uniformMatrix3fv(at.uLeaf, true, k.cool ? L.needle : L.leaf); const s = k.red ? [1.7, .8, .5] : L.char ? [.32, .3, .3] : L.glow ? [.55, .55, .9] : [1, 1, 1]; gl.uniform4f(at.uStem, s[0], s[1], s[2], (L.glow ?? 0) * (/mushroom/.test(k.name) ? 1.5 : k.tree ? .035 : .10)); }
   photograph(tier) { // of every tall kind, from eight sides
@@ -79,14 +81,14 @@ export class PlantField {
     const [s0, s1, s2] = steps, a0 = s0 * s0, a1 = s1 * s1, a2 = s2 * s2, lim = see * see;
     for (const t of tiles) { const q = this.tiles.get(tileKey(t.tx, t.ty)); if (!q) continue;
       if (q.trees) for (const g of q.trees) { const k = this.kinds[g.id], d = g.data, f = g.f ??= new Float32Array(d.buffer), last = k.lods.length - 1, big = k.tree; for (let i = 0; i < d.length; i += 4) { const x = f[i] - ex, y = f[i + 1] - ey, r = x * x + y * y; if (r > lim || x * fx + y * fy < -12) continue; let l = r < a0 ? 0 : r < a1 ? 1 : r < a2 ? 2 : 3; if (l === 3) { if (!big) { if (r > a2 * 4 && k.p.height < 1.4) continue; l = last; } else { put(k, 3, d, i); continue; } } put(k, l > last ? last : l, d, i); } }
-      if (q.small && t.dist < small) { const m0 = small * .22, m1 = small * .5, b0 = m0 * m0, b1 = m1 * m1, b2 = small * small; for (const g of q.small) { const k = this.kinds[g.id], d = g.data, f = g.f ??= new Float32Array(d.buffer), last = k.lods.length - 1; for (let i = 0; i < d.length; i += 4) { const x = f[i] - ex, y = f[i + 1] - ey, r = x * x + y * y; if (r > b2 || x * fx + y * fy < -3) continue; const l = r < b0 ? 0 : r < b1 ? 1 : 2; put(k, l > last ? last : l, d, i); } } } }
+      if (q.small && t.dist < small) { const m0 = small * .22, m1 = small * .5, b0 = m0 * m0, b1 = m1 * m1, b2 = small * small; for (const g of q.small) { const k = this.kinds[g.id], fine = this.fine && k.p.fine ? (small * (k.frond ? .27 : .13)) ** 2 : 0, d = g.data, f = g.f ??= new Float32Array(d.buffer), last = k.lods.length - 1; for (let i = 0; i < d.length; i += 4) { const x = f[i] - ex, y = f[i + 1] - ey, r = x * x + y * y; if (r > b2 || x * fx + y * fy < -3) continue; const l = r < fine ? 4 : r < b0 ? 0 : r < b1 ? 1 : 2; put(k, l !== 4 && l > last ? last : l, d, i); } } } }
     let n = 0; for (const k of this.kinds) for (const b of k.buckets) if (b) n += b.n / 4; const gl = this.gfx.gl; gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); if (n > this.room) this.room = Math.ceil(n * 1.4); gl.bufferData(gl.ARRAY_BUFFER, this.room * 16, gl.DYNAMIC_DRAW); if (!this.scratch || this.scratch.length < this.room * 4) this.scratch = new Uint32Array(this.room * 4);
-    let o = 0; for (const k of this.kinds) for (let l = 0; l < 3; l++) { const b = k.buckets[l]; if (!b || !b.n) continue; b.at = o / 4; this.scratch.set(b.d.subarray(0, b.n), o); o += b.n; } this.cardAt = o / 4; for (const k of this.kinds) { const b = k.buckets[3]; if (b?.n) { this.scratch.set(b.d.subarray(0, b.n), o); o += b.n; } } this.cardN = o / 4 - this.cardAt; if (o) gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.scratch, 0, o); this.count = o / 4;
+    let o = 0; for (const k of this.kinds) for (const l of LEVELS) { const b = k.buckets[l]; if (!b || !b.n) continue; b.at = o / 4; this.scratch.set(b.d.subarray(0, b.n), o); o += b.n; } this.cardAt = o / 4; for (const k of this.kinds) { const b = k.buckets[3]; if (b?.n) { this.scratch.set(b.d.subarray(0, b.n), o); o += b.n; } } this.cardN = o / 4 - this.cardAt; if (o) gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.scratch, 0, o); this.count = o / 4;
   }
   from(at) { const gl = this.gfx.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); gl.vertexAttribPointer(5, 3, gl.FLOAT, false, 16, at * 16); gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, true, 16, at * 16 + 12); }
   draw(frame, small, see) {
     const g = this.gfx, gl = g.gl; g.bind('uGroundTex', this.pictures.ground); g.state(0); const at = g.use(this.pPlant); gl.bindVertexArray(this.vao);
-    for (const k of this.kinds) { let on = false; for (let l = 0; l < 3; l++) { const b = k.buckets[l]; if (!b?.n) continue; if (!on) { on = true; this.colours(at, k); const far = k.tall ? see : small; gl.uniform4f(at.uKind, k.hard ? 0 : k.tree ? .35 : .10, far * .8, far, this.land.snow ?? 0); } this.from(b.at); const q = k.lods[l]; g.draw(q[0], k.bare ? q[2] : q[1], b.n / 4); } }
+    for (const k of this.kinds) { let on = false; for (const l of LEVELS) { const b = k.buckets[l]; if (!b?.n) continue; if (!on) { on = true; this.colours(at, k); const far = k.tall ? see : small; gl.uniform4f(at.uKind, k.hard ? 0 : k.tree ? .35 : .10, far * .8, far, this.land.snow ?? 0); } this.from(b.at); const q = l === 4 ? k.p.fine : k.lods[l]; g.draw(q[0], k.bare ? q[2] : q[1], b.n / 4); } }
     if (this.cardN && this.pics) { const c = g.use(this.pCard); g.bind('uImpA', this.pics[0]); g.bind('uImpB', this.pics[1]); gl.uniform4fv(c.uRect, this.rect); gl.uniform4fv(c.uDim, this.dim); gl.uniform4f(c.uKind, 0, see * .9, see * 1.02, 0); gl.bindVertexArray(this.cards); this.from(this.cardAt); g.draw(0, 6, this.cardN); }
   }
   /** Trees between a lamp and what it shines on. */

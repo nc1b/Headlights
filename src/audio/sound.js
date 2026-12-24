@@ -3,10 +3,12 @@ import { Synth } from './synth.js';
 import { text } from '../core/pack.js';
 import { V, clamp } from '../core/math.js';
 import { CARS_DRIVE } from '../car/tune.js';
+/** A page opened as a file may not start the sound's thread from a blob, but it may from an address that is the code itself. */
+const ascii = (s) => s.replace(/[^\x00-\x7f]/g, ' ');
 export class Sound {
   constructor(volumes) { this.v = volumes; this.ready = false; this.queue = []; this.voice = null; this.talk = true; }
   async start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; } const C = window.AudioContext ?? window.webkitAudioContext; if (!C) return; const c = this.ctx = new C({ latencyHint: 'interactive' }); try { const u = URL.createObjectURL(new Blob([text('worklet')], { type: 'text/javascript' })); await c.audioWorklet.addModule(u); URL.revokeObjectURL(u); const n = new AudioWorkletNode(c, 'headlights', { numberOfInputs: 0, outputChannelCount: [2] }); n.connect(c.destination); this.post = (m) => n.port.postMessage(m); } catch { try { const s = new Synth(c.sampleRate), n = c.createScriptProcessor(1024, 0, 2); n.onaudioprocess = (e) => s.run(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)); n.connect(c.destination); this.post = (m) => s.message(m); this.old = n; } catch { this.post = () => {}; } } this.ready = true; this.post({ v: this.v }); for (const m of this.queue.splice(0)) this.post(m); c.resume?.().catch(() => {});
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; } const C = window.AudioContext ?? window.webkitAudioContext; if (!C) return; const c = this.ctx = new C({ latencyHint: 'interactive' }); try { await c.audioWorklet.addModule('data:text/javascript;base64,' + btoa(ascii(text('worklet')))); const n = new AudioWorkletNode(c, 'headlights', { numberOfInputs: 0, outputChannelCount: [2] }); n.connect(c.destination); this.post = (m) => n.port.postMessage(m); } catch { try { const s = new Synth(c.sampleRate), n = c.createScriptProcessor(1024, 0, 2); n.onaudioprocess = (e) => s.run(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)); n.connect(c.destination); this.post = (m) => s.message(m); this.old = n; } catch { this.post = () => {}; } } this.ready = true; this.post({ v: this.v }); for (const m of this.queue.splice(0)) this.post(m); c.resume?.().catch(() => {});
   }
   send(m) { if (this.ready) this.post(m); else if (this.queue.length < 20 && !m.s) this.queue.push(m); }
   volumes(v) { this.v = v; this.send({ v }); }

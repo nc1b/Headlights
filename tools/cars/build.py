@@ -35,14 +35,17 @@ def body(c):
     solid = memo(solid); shell = solid; y0, y1, z0 = c['cabin']; hollow = both(grow(solid, -.045), ahead(y0), behind(y1), above(z0)); shell = less(shell, hollow)
     for w in c['wheels']: shell = less(shell, rod('x', w['y'], w['r'] + .01, w['x'] - w['w'] / 2 - .10, 3, w['r'] + c.get('gap', .045)))
     skin = lambda d, reg: both(grow(solid, d), reg) # what the body looks like d further out, inside a region
+    rind = lambda P: solid(*P.T) > -.022 # what stands on the body: only its outside, or whoever sits in the car looks at the back of it
     on = lambda d: (lambda P: np.abs(solid(*P.T) - d) < .004) # only the outer face of such a skin
     for reg in c.get('windows', []): # pane, and the hole for it
         hole = both(reg, less(grow(solid, .02), grow(solid, -.10))); shell = less(shell, hole); add('glass', skin(-.012, grow(reg, .012)), *big, 300, step=.014, keep=on(-.012))
-        if c.get('frames'): add(c['frames'], skin(.004, less(grow(reg, .014), grow(reg, .001))), *big, 200, step=.010)
+        if c.get('frames'): add(c['frames'], skin(.004, less(grow(reg, .014), grow(reg, .001))), *big, 200, step=.010, keep=rind)
     for mat, reg, deep, n in c.get('set', []): # lamps, grilles: sunk (deep < 0) or standing out
         if deep < 0: shell = less(shell, both(reg, less(grow(solid, .03), grow(solid, deep))))
-        add(mat, skin(deep if deep > 0 else deep + .001, grow(reg, 0 if deep > 0 else .003)), *big, n, step=.006 if n <= 200 else .010, keep=on(deep if deep > 0 else deep + .001) if deep < 0 else None)
-    rules = [(lambda P, N: solid(*P.T) < -.02, 'inside')] + [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x'])))(w), 'under') for w in c['wheels']] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
+        add(mat, skin(deep if deep > 0 else deep + .001, grow(reg, 0 if deep > 0 else .003)), *big, n, step=.006 if n <= 200 else .010, keep=on(deep + .001) if deep < 0 else rind)
+    def within_(P, N): # everything below the skin; the cut edges of the windows belong to it too, or paint and lining meet in a saw's teeth
+        d = solid(*P.T); g = gradient(solid, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; return (d < -.02) | ((d < -.0025) & ((g * N).sum(1) < .5))
+    rules = [(within_, 'inside')] + [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x'])))(w), 'under') for w in c['wheels']] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
     parts.insert(0, Part('paint', shell, *big, max(c.get('tris', 0), 7600), step=c.get('step', .0125) * .94, rules=rules))
     for p in c.get('parts', []): add(p[0], p[1], *(p[2] if p[2] else big), p[3], **(p[4] if len(p) > 4 else {}))
     return parts, solid
