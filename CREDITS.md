@@ -4,7 +4,7 @@
 
 ## What comes from RallyBench, and what was changed
 
-* **Code, MIT licence.** Tyres, suspension, engine and the computer driver began as RallyBench's TypeScript. They were rewritten in JavaScript and extended: clutch and gear stick, stalling, front- and rear-wheel drive, water, snow, sand, bumps, cars that push each other. The notice is below and in `licenses/rallybench-MIT.txt`.
+* **Code, MIT licence.** Tyres, suspension, engine and the computer driver began as RallyBench's TypeScript. They were rewritten in JavaScript and extended: clutch and gear stick, stalling, front- and rear-wheel drive, water, snow, sand, bumps, cars that push each other. The simulated beginners that judge how the cars handle (`test/people.mjs`) are RallyBench's too. The notice is below and in `licenses/rallybench-MIT.txt`.
 * **Models and pictures, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).** "Trollvei 84 by @matthewabides", https://github.com/matthewthedude/rallybench. Trees, ferns, grass, stones, bark, six kinds of forest floor, the tarmac, the line of the road and the VARG R4 were thinned out, repacked, recoloured and mixed with other things.
 
 ## Scans: Poly Haven
