@@ -57,7 +57,8 @@ void main() {
 #endif
   float edge = half_ + (n2.r - .5) * .55 + (n1.g - .5) * .4, alpha = 1. - smoothstep(edge - .10 * uRoad2.x, edge + .75 * uRoad2.x, a); if (alpha < .01) discard;
   t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(.33))) * .35 + vec3(.075) * step(.5, uRoad.z), smoothstep(2., 16., dist) * .55 * step(.5, uRoad.z)); vec3 c = t.rgb * uRoadTint * (.80 + .40 * n1.r); float far_ = smoothstep(6., 26., end); float lane = half_ * .5, rut = exp(-pow((abs(a - lane) - .72) * 2.4, 2.)) * far_, rough = .72, crack = uRoad.z * mix(.4, 1., far_);
-  c *= 1. - .20 * rut * (.6 + .8 * n1.b) * (1. - uRoad2.y); c *= mix(1., map.r, crack * .75); c = mix(c, vec3(.012), map.g * crack * .8 * step(.35, map.b)); c *= mix(1., .80 + .40 * map.b, crack); c *= 1. - .35 * smoothstep(half_ - .7, half_ + .2, a + (n2.g - .5) * .6) * (1. - uRoad2.y);
+  c *= 1. - .20 * rut * (.6 + .8 * n1.b) * (1. - uRoad2.y); c *= mix(1., map.r, crack * .75); c = mix(c, vec3(.012), map.g * crack * .8 * step(.35, map.b)); c *= mix(1., .80 + .40 * map.b, crack); c *= 1. - .35 * smoothstep(half_ - .7, half_ + .2, a + (n2.g - .5) * .6) * (1. - uRoad2.y) * smoothstep(3.5, 9., end); // dirt at the edge, but not across a junction
+ 
   if (uRoad2.y > 0.) { c *= 1. - rut * .30 * uRoad2.y; rough -= rut * .32 * uRoad2.y; }
   // paint, worn where the wheels run
   float paint = 0.; vec3 pc = vec3(.62, .60, .55); if (uRoad.w > .5) { float worn = smoothstep(.25, .62, n2.b * .6 + n1.a * .5 + .12), w = .055, aa = fwidth(d) + .012; float mid = 1. - smoothstep(w, w + aa, a), dash = smoothstep(0., .12, abs(fract(s / 9.) - .5) - .17); if (uRoad.w > 1.5) { mid = max(1. - smoothstep(w, w + aa, abs(a - .12)), 0.); dash = 1.; pc = mix(vec3(.62, .43, .06), pc, step(1., a)); } float side = 1. - smoothstep(w, w + aa, abs(a - half_ + .32)); paint = max(mid * dash, side * .8) * worn * smoothstep(9., 15., end); c = mix(c, pc, paint * .9); }
@@ -131,8 +132,9 @@ export class LandView {
     const a = g.use(this.pGround); this.setup(a, open_); gl.uniform4fv(a.uLayer, L.layers); gl.uniform4fv(a.uMetres, L.tiles); gl.uniform3fv(a.uTint, L.tints.flat()); gl.uniform1f(a.uEmber, L.embers ? 1 : 0); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2);
     for (const t of tiles) { const m = t.use, n = SIZES[m.level]; gl.uniform4f(a.uTile, t.tx * TILE - e[0], t.ty * TILE - e[1], TILE / n, n); gl.uniform2f(a.uCorner, t.tx * TILE, t.ty * TILE); gl.bindVertexArray(m.vao); g.draw(0, this.index[m.level].n); } gl.disable(gl.POLYGON_OFFSET_FILL);
   }
+  /** Where there is water, the roads leave their depth behind: many of them lie above it. */
   drawRoads(frame, see, open_ = 1) {
-    const g = this.gfx, gl = g.gl, R = this.land.road, e = frame.eye, b = g.use(this.pRoad); g.bind('uNoise', this.pictures.noise); g.bind('uGroundTex', this.pictures.ground); g.bind('uTex', this.pictures.road); g.state(1, 'mix', false); this.setup(b, open_); gl.uniform4f(b.uRoad, R.layer, R.tile, R.crack, R.lines); gl.uniform4f(b.uRoad2, R.edge, R.ruts ?? (R.dirt > .5 ? .7 : 0), 0, 0); gl.uniform3fv(b.uRoadTint, R.tint);
+    const g = this.gfx, gl = g.gl, R = this.land.road, e = frame.eye, b = g.use(this.pRoad); g.bind('uNoise', this.pictures.noise); g.bind('uGroundTex', this.pictures.ground); g.bind('uTex', this.pictures.road); g.state(1, 'mix', this.land.water !== undefined); this.setup(b, open_); gl.uniform4f(b.uRoad, R.layer, R.tile, R.crack, R.lines); gl.uniform4f(b.uRoad2, R.edge, R.ruts ?? (R.dirt > .5 ? .7 : 0), 0, 0); gl.uniform3fv(b.uRoadTint, R.tint);
     for (const p of this.bands) { const x = p.at[0] - e[0], y = p.at[1] - e[1], z = p.at[2] - e[2]; if (Math.hypot(x, y) > see + p.r || !frame.sees(x, y, z, p.r)) continue; gl.uniform3f(b.uAt, x, y, z); gl.bindVertexArray(p.vao); g.draw(0, p.n); }
     if (this.land.water !== undefined) { const w = g.use(this.pWater); g.state(0, 'mix', false); gl.uniform4f(w.uAt, 0, 0, this.land.water, see * 1.2); gl.bindVertexArray(this.flat); g.draw(0, 6); } g.state(1);
   }

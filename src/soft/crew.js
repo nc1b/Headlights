@@ -2,7 +2,7 @@
 import { bytes, text, unzip } from '../core/pack.js';
 import { Core } from './core.js';
 const VECTORS = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]); // the smallest program that adds four numbers at once: does this computer know how?
-const after = (p, ms, other) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(other), ms))]);
+const after = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);
 
 export class Crew {
   constructor() { this.workers = []; this.core = null; this.dead = false; this.onstrip = null; }
@@ -10,7 +10,7 @@ export class Crew {
   async start(most) {
     if (typeof WebAssembly !== 'object') return false; let quick = false; try { quick = WebAssembly.validate(VECTORS); } catch { /* old */ } const wasm = await unzip(await bytes(quick ? 'engine.bin' : 'engine-old.bin')); this.quick = quick;
     const n = Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) <= 2 ? 2 : (navigator.hardwareConcurrency || 2) - 1, 6)); let url = null;
-    if (typeof Worker === 'function' && most > 0) try { url = URL.createObjectURL(new Blob([text('softworker')], { type: 'text/javascript' })); const all = []; for (let i = 0; i < n; i++) all.push(this.hire(url, wasm)); this.workers = (await after(Promise.all(all), 6000, [])).filter(Boolean); } catch { this.workers = []; } if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (typeof Worker === 'function' && most > 0) try { url = URL.createObjectURL(new Blob([text('softworker')], { type: 'text/javascript' })); const all = [], ready = []; let late = false; for (let i = 0; i < n; i++) all.push(this.hire(url, wasm).then((w) => { if (w) { if (late) w.terminate(); else ready.push(w); } })); await after(Promise.all(all), 5000); if (!ready.length) await after(Promise.all(all), 9000); late = true; this.workers = ready; } catch { this.workers = []; } // whoever is ready in time takes part if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
     this.workers.forEach((w, i) => { w.onmessage = ({ data: m }) => { if (m.bad) this.fail(m.bad); else this.onstrip?.(i, m.n, m.px, m.ms); }; }); if (!this.workers.length) { try { this.core = new Core((await WebAssembly.instantiate(wasm, {})).instance.exports); } catch (e) { this.why = String(e?.message ?? e); return false; } } return true;
   }
   hire(url, wasm) { return new Promise((ok) => { let w; try { w = new Worker(url); } catch { ok(null); return; } w.onerror = () => { w.terminate(); ok(null); }; w.onmessage = ({ data: m }) => { if (m.ready) ok(w); else { w.terminate(); ok(null); } }; w.postMessage({ wasm }); }); }
