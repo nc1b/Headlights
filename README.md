@@ -4,19 +4,29 @@ Night drives with friends, by a six-digit code. Something is out there. **One HT
 
 ![In the cockpit of the VARG R4: the driver changes gear, outside a wet road through an autumn forest](docs/cockpit.jpg)
 
-A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt so that it runs on weak school computers and is played together. Its car, its cockpit, its driver, its forest and its road are the real ones from RallyBench, made small enough for that. Everything else is new: rooms, monsters, a million worlds, twelve more cars.
+A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt so that it runs on weak school computers and is played together. Its car, its cockpit, its driver, its forest and its road are the real ones from RallyBench, made small enough for that. So are its breaking windscreen and the recorded sounds of its crashes. Everything else is new: rooms, crews with pistols, monsters, short films, a million worlds, twelve more cars.
 
 ## Play
 
 1. Open [`headlights.html`](headlights.html) here on GitHub and press the download arrow (*Download raw file*, top right).
 2. Double-click the file. It needs an up-to-date browser, but no graphics card. It is tested in Chrome's engine (Chrome, Edge, Chromebooks) and in Firefox; Safari should work too.
-3. That's all. The file is the whole game (20 MB) and starts without internet.
+3. That's all. The file is the whole game (23 MB) and starts without internet. It wants about 1 GB of memory while it runs.
 
 Give the same file to your friends. Everybody needs the same version.
 
 ## Together
 
-One of you chooses **Play with friends → Make a room** and gets six digits. The others type them. Up to ten people.
+One of you chooses **Play with friends → Make a room** and gets six digits. The others type them. Up to **20 people in five cars**: press the seat you want.
+
+| | |
+| --- | --- |
+| At the wheel | drives |
+| With the map | sees all roads, the fuel and the monster, and says where to go |
+| Back left, back right | a pistol each |
+
+If a driver leaves, the computer takes the wheel. Whoever comes late gets a free seat.
+
+![In the back of the rally car at night: two hands with a pistol, its torch on the Stag that runs after the car](docs/gunner.jpg)
 
 Computers need the internet for a moment to find each other. Then they talk directly, nothing goes through a server of ours, because there is none.
 
@@ -25,7 +35,7 @@ Computers need the internet for a moment to find each other. Then they talk dire
 * **Invitation as text.** *Room → Invite* gives you a text to send by chat or mail, and your friend sends one back. That needs no lookup service, only that the network lets two computers talk to each other.
 * **A phone's hotspot** for the two of you.
 * **Driver + map without any connection.** Every six-digit code is a world, and every copy of the game builds the same one. One drives. The other types the world's code under *Read a map by code* and has the map: roads, fuel, closed roads, and the numbers that stand on the signs. You only have to talk.
-* Everything else works alone: races against the computer, hunts, even driver + map with the computer in the other seat.
+* Everything else works alone: races against the computer, hunts, even crews with the computer in the other seats.
 
 *Settings → This computer → Test this network* tells you what works where you are.
 
@@ -33,12 +43,24 @@ Computers need the internet for a moment to find each other. Then they talk dire
 
 | | |
 | --- | --- |
-| **Monster hunt** | Find the fuel cans, then get to the gate. The Stag, Long Legs, the Hollow Man, the Pack, or the Wrecker, a truck with nobody at the wheel. They see your lights and hear your engine. High beam in the face stops them, for a moment. One of you can be the monster. |
-| **Driver + map** | Two people, one car. The driver sees no map. The other one sees everything and can't touch the wheel. |
+| **Monster hunt** | Find the fuel cans, then get to the gate. The Stag, Long Legs, the Hollow Man, the Pack, or the Wrecker, a truck with nobody at the wheel. They see your lights and hear your engine. They stand in the road and stare, run beside you through the wood, and come. High beam in the face stops them for a moment, and so does a bullet. One of you can be the monster. |
+| **Crews** | Up to four in a car. The driver sees no map. Whoever has the map can't touch the wheel. Two shoot. The computer fills in for whoever is missing at the wheel. |
 | **Race** | Against each other and up to five computer drivers. |
 | **Free drive** | Just the road. |
 
-![Last light in the forest, and something runs beside the car](docs/hunt.jpg)
+![The five monsters: the Stag on two legs, Long Legs, the Hollow Man, the Pack, the Wrecker](docs/monsters.jpg)
+
+They turn up in short films as well: how it begins, the first time it comes for you, how you get out, and how you don't. **Space** skips them; *Settings → Driving* turns them off.
+
+### The back seat
+
+Eight rounds, then it reloads. Mouse or arrow keys aim, a click or **Space** shoots, **R** reloads, the right button or **Shift** aims carefully. Look to your side and you lean out of the window. Every hit makes the monster stumble, the head counts more, and when it has had enough it goes down for a while. Trees stop bullets. Playing alone, **F** takes you into the back while the car drives itself, and to the wheel again.
+
+### Things break
+
+The windscreen cracks where you hit your head on the world, then all over, then it is gone. Side windows burst, lamps go out, metal bends, on every computer in the room the same way. Trees stop you, young ones snap, bushes hold you back. *Rules → Crashes hurt* says how much.
+
+![From the driver's seat in the rain: a cracked windscreen](docs/glass.jpg)
 
 ## Driving
 
@@ -52,13 +74,16 @@ Choose how much you do yourself, before a round or with **G** while driving:
 | Gear stick | Pull the stick with the mouse, or keys **1**–**6**. The clutch works by itself |
 | Full manual | Stick and clutch (**Shift**). Wrong gear or too little gas, and the engine dies: clutch down, **I** |
 
-Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** high beam, **C** camera (seven places, among them the driver's seat and the passenger's), **B** look back, **R** back on the road, **H** horn, **M** larger map, **T** quick words, **O** sound off. All keys can be changed. Gamepads and steering wheels work too.
+A sign tells the next corner or junction, a blue line on the map the way to the next can or to the gate, and what the sign says is what the junction looks like. The leader can switch the line off.
+
+Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** high beam, **C** camera (seven places, among them the driver's seat and the passenger's), **B** look back (tap or hold), **V** quick U-turn, **R** back on the road, **H** horn, **M** larger map, **F** into the back, **T** quick words, **O** sound off. All keys can be changed. Gamepads and steering wheels work too.
 
 ## Change everything
 
 * **13 cars**: paint, finish, patterns, numbers, rims, lamps, horns, a duck for the roof, and tuning. The VARG R4 of RallyBench too: other colours, other stripes, your number on the door.
 * **You**: body, face, hair, hats, clothes, height. Among them the helmet and the race suit of RallyBench's driver, in your colours.
 * **The world**: the leader of a room turns land, weather, roads, monsters, gravity, grip, fog and the text on the signs, for everybody.
+* **Every land looks different to the horizon**: wooded hills, snow peaks, mesas, farms, a skyline with lit windows, and a printed map with contour lines for each of its million worlds.
 * **Say it in words**: type *snowy storm, giant spiders, low gravity*. Any other word is a world of its own: type your name.
 
 ![Thirteen cars on a sunny forest road](docs/cars.jpg)
@@ -75,7 +100,7 @@ Many schools switch 3D (WebGL) off in their browsers, and a browser without a gr
 
 ![Two moments, each drawn twice: a car on a forest road in the evening sun and in the rain](docs/both.jpg)
 
-Measured without any graphics card, in a window of 1366 × 768: with four processor cores at 2.8 GHz 47 to 55 pictures a second, also in a daytime race with six cars; with only two of these cores 37 to 48. To get there, it draws the world with fewer points than the window has (540 to 800 across with four cores, 360 to 520 with two) and enlarges it. The cockpit, the map and all writing stay sharp. The pictures on this page have every point, so on such a computer the world looks coarser than here.
+Measured without any graphics card, in a window of 1366 × 768, by day, at night and with a monster beside the car: about 30 pictures a second, with four processor cores at 2.8 GHz and with only two. What changes is how sharp they are, because sharpness counts more than a few pictures: with four cores it draws the world 590 to 1300 points across and the middle, where you look, 980 to 1300; with two cores 480 to 560, and 780 to 930 in the middle. The cockpit, the map and all writing are always sharp. *Settings → Picture → If this computer can't keep up* turns that round: smoother, but coarser. The pictures on this page have every point.
 
 *Settings → This computer* says what draws on yours, *Settings → Picture* lets you choose. A browser that allows neither WebGL nor WebAssembly can't show the drive; reading the map for a friend works there too.
 
@@ -91,20 +116,20 @@ joins everything in `src/` and `assets/` into `headlights.html`. It needs nothin
 node test/all.mjs
 ```
 
-builds and tests: worlds, cars, rules, sound, simulated beginners at the wheel, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down (Node 22, [Playwright](https://playwright.dev) with Chromium). About three minutes.
+builds and tests: worlds, cars, rules, sound, directions, trees, glass, monsters, pistols, simulated beginners at the wheel, twenty people in one room, four of them in one car, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down (Node 22, [Playwright](https://playwright.dev) with Chromium). About four minutes, and 8 GB of memory: some of the tests open several copies of the game at once.
 
 | | |
 | --- | --- |
 | `src/world` | codes, roads, ground, plants, signs, houses |
 | `src/car` | tyres, engine, gears, the computer driver |
-| `src/game` | rules, rounds, monsters, way-finding, camera |
+| `src/game` | rules, rounds, seats, monsters and how they move, the back seat, way-finding, camera, short films |
 | `src/gl` | drawing (WebGL 2, no library) |
 | `src/soft`, `native` | drawing without WebGL: our own engine, written in C, built to WebAssembly |
-| `src/cockpit` | the cabin and the driver in the seat views, painted by a thread of their own |
+| `src/cockpit` | the cabin and the driver in the seat views, painted by a thread of their own; cracks, rain and the wiper on the windscreen |
 | `src/net` | rooms (WebRTC, no library) |
-| `src/audio` | every sound, computed |
+| `src/audio` | engines, tyres, wind, weather and music, computed; crashes, monsters and pistols, recorded |
 | `src/ui` | menus, display, map |
-| `tools` | makes the cars, monsters and people (Blender), and makes RallyBench's car, cockpit, plants and road small enough |
+| `tools` | makes the cars, monsters, people, the pistol and the hands (Blender), and makes RallyBench's car, cockpit, plants, road and sounds small enough |
 
 `index.html` and `sw.js` are for a copy on a web server, for example GitHub Pages: after the first visit it starts without internet too.
 
@@ -112,4 +137,4 @@ The page has a strict content policy: only its own code runs, and the only addre
 
 ## Thanks
 
-RallyBench by [@matthewabides](https://x.com/matthewabides) (code MIT, models and textures CC BY 4.0): without it this would look like nothing. [Poly Haven](https://polyhaven.com) and [MakeHuman](http://www.makehumancommunity.org) (CC0), Overpass (OFL). What comes from where: [CREDITS.md](CREDITS.md).
+RallyBench by [@matthewabides](https://x.com/matthewabides) (code MIT, models and textures CC BY 4.0): without it this would look like nothing. [Poly Haven](https://polyhaven.com) and [MakeHuman](http://www.makehumancommunity.org) (CC0), the people of OpenGameArt and Freesound whose recordings scream here (CC0), Overpass (OFL). What comes from where: [CREDITS.md](CREDITS.md).

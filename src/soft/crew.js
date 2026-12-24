@@ -15,9 +15,9 @@ export class Crew {
   /** Gets ready; false if this browser can't run it at all. most: how many threads at most. */
   async start(most) {
     if (typeof WebAssembly !== 'object') return false; const wasm = await unzip(await bytes(quick() ? 'engine.bin' : 'engine-old.bin')); this.quick = quick();
-    const n = Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) <= 2 ? 2 : (navigator.hardwareConcurrency || 2) - 1, 6)); let url = null;
+    const n = Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) <= 2 ? 2 : (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory ?? 8) <= 2 ? 2 : 6)); /* every thread needs about 120 MB */ let url = null;
     if (typeof Worker === 'function' && most > 0) try { url = URL.createObjectURL(new Blob([text('softworker')], { type: 'text/javascript' })); const all = [], ready = []; let late = false; for (let i = 0; i < n; i++) all.push(this.hire(url, wasm).then((w) => { if (w) { if (late) w.terminate(); else ready.push(w); } })); await after(Promise.all(all), 5000); if (!ready.length) await after(Promise.all(all), 9000); late = true; this.workers = ready; } catch { this.workers = []; } /* whoever is ready in time takes part */ if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
-    this.workers.forEach((w, i) => { w.onmessage = ({ data: m }) => { if (m.bad) this.fail(m.bad); else this.onstrip?.(i, m.n, m.px, m.ms); }; }); if (!this.workers.length) { try { this.core = new Core((await WebAssembly.instantiate(wasm, {})).instance.exports); } catch (e) { this.why = String(e?.message ?? e); return false; } } return true;
+    this.workers.forEach((w, i) => { w.onmessage = ({ data: m }) => { if (m.bad) this.fail(m.bad); else if (m.px) this.onstrip?.(i, m.n, m.px, m.ms); }; }); if (!this.workers.length) { try { this.core = new Core((await WebAssembly.instantiate(wasm, {})).instance.exports); } catch (e) { this.why = String(e?.message ?? e); return false; } } return true;
   }
   hire(url, wasm) { return new Promise((ok) => { let w; try { w = new Worker(url); } catch { ok(null); return; } w.onerror = () => { w.terminate(); ok(null); }; w.onmessage = ({ data: m }) => { if (m.ready) ok(w); else { w.terminate(); ok(null); } }; w.postMessage({ wasm }); }); }
   get count() { return this.workers.length || 1; }
