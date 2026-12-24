@@ -86,7 +86,7 @@ OUT void run(u32 bytes) {
     case OP_VIEW: view(o[0], o[1], o[2], o[3], o + 4); inSight = 0; o += 10; break;
     case OP_CRISP: sharpen = (int)o[0]; o++; break;
     case OP_DRAW: draw(o); o += 13 + o[12]; break;
-    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 4) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish()); FB[ST * H + GW * GH] = inSight ? inSight : (u32)(ST * H); } o += 4 + o[1]; break;
+    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 5) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish()); FB[ST * H + GW * GH] = inSight ? inSight : (u32)(ST * H); } o += 5 + o[1]; break;
     case OP_SIDE: envFold(o[0]); o++; break;
     case OP_PART: bufPart(o[0], o[1], o[2], (const u8 *)(o + 4), o[3]); o += 4 + ((o[3] + 3) >> 2); break;
     case OP_FILLPART: if (o[0] < 4096) texPart(o[0], o[1], o[2], o + 4, o[3]); o += 4 + o[3]; break;
