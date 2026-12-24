@@ -1,0 +1,115 @@
+// The drawing engine for computers whose browser gives a page no 3D (no graphics card, or the school has switched it off): everything that src/gl/ asks a graphics card for, worked out by the processor alone.
+// Several copies of it run side by side, each in a thread of its own, each for some columns of the picture. The page sends a list of orders (src/soft/gfx.js), this file carries them out.
+// Built by native/build.sh into assets/engine.wasm.
+#include "base.h"
+#include "light.h"
+#include "tex.h"
+#include "raster.h"
+#include "mesh.h"
+#include "sky.h"
+#include "land.h"
+#include "plants.h"
+#include "cars.h"
+#include "bodies.h"
+#include "things.h"
+#include "bits.h"
+
+enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_CARDS, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET };
+enum { NOTHING, GROUND, ROAD, WATER, PLANT, TAKE, CARD, CAR, BLOT, FLARE, BODY, THING, BEAM, BITS, DROPS };
+static u8 *orders; static u32 ordersRoom, viewRoom; static int ready;
+
+static void setup(void) {
+  ready = 1; for (int i = 0; i < 256; i++) { float s = i / 255.f, l = s <= .04045f ? s / 12.92f : pow1((s + .055f) / 1.055f, 2.4f); toRoot[i] = (u8)(root1(l) * 255.f + .5f); }
+  white1.w = white1.h = white1.n = white1.levels = 1; white1.layer = 1; white1.px = whitePx; rasterInit(); skyInit(); envInit(); layers = take(ROOM);
+}
+static void view(int w, int h, int x0, int x1) { aim(w, h); X0 = x0; X1 = x1; ST = x1 - x0; u32 n = ST * h; if (n > viewRoom) { give(FB); give(ZB); FB = take(n * 4 + 64); ZB = take(n * 4 + 64); viewRoom = n; } memset(ZB, 0, n * 4); memset(FB, 0, n * 4); nearCut = F.near; waterAt = -1e9f; wedgeSet(x0, x1); }
+static void draw(const u32 *o) { // program, corners, first, count, copies, side + 1, edges only?, first copy, four pictures, numbers
+  u32 prog = o[0], first = o[2], count = o[3], copies = o[4], from = o[7]; int side = (int)o[5] - 1, extra = o[6]; const u32 *tex = o + 8; const float *u = (const float *)(o + 13); Vao *v = o[1] < MOSTID ? vaos[o[1]] : 0; const u8 *inst = 0; u32 stride = prog == BITS ? 32 : 16;
+  if (prog == PLANT || prog == CARD || prog == BITS) { if (!v) return; int b = v->a[prog == BITS ? 1 : 5].buf; if (b < 0 || b >= MOSTID || !bufs[b].p) return; if ((from + copies) * stride > bufs[b].n) return; inst = bufs[b].p + from * stride; }
+  switch (prog) {
+    case GROUND: if (v) drawGround(v, first, count, u, tex); break;
+    case ROAD: if (v) drawRoad(v, first, count, u, tex, extra); break;
+    case WATER: drawWater(u, tex); break;
+    case PLANT: drawPlants(v, first, count, inst, copies, u, tex); break;
+    case TAKE: if (v) takePicture(v, first, count, u, tex); break;
+    case CARD: drawCards(inst, copies, u, tex); break;
+    case CAR: if (v) drawCar(v, first, count, u, tex, side, extra); break;
+    case BLOT: drawBlot(u); break;
+    case FLARE: drawFlare(u); break;
+    case BODY: if (v) drawBody(v, first, count, u, tex); break;
+    case THING: if (v) drawThing(v, first, count, u, tex, side); break;
+    case BEAM: drawBeam(u); break;
+    case BITS: drawBits(inst, copies, u); break;
+    case DROPS: drawDrops(count / 6, u); break;
+  }
+}
+#ifdef TIMES // only in the native program: where does the time go?
+#include <x86intrin.h>
+static unsigned long long spent[16], calls[16], cnt[16][4], least[16]; static void drawT(const u32 *o) { unsigned long long t = __rdtsc(), a = nTri, b = nPaint, c = nGroup, d = nLane; draw(o); int k = o[0]; spent[k] += __rdtsc() - t; calls[k]++; cnt[k][0] += nTri - a; cnt[k][1] += nPaint - b; cnt[k][2] += nGroup - c; cnt[k][3] += nLane - d; }
+#define draw drawT
+#endif
+#define OUT __attribute__((visibility("default")))
+/** Room for the next list of orders. */
+OUT u8 *need(u32 bytes) { if (!ready) setup(); if (bytes > ordersRoom) { give(orders); ordersRoom = bytes + bytes / 4; orders = take(ordersRoom + 64); } return orders; }
+#ifdef TIMES
+#define TIMED(k, x) { unsigned long long t = __rdtsc(); x; spent[k] += __rdtsc() - t; calls[k]++; }
+#else
+#define TIMED(k, x) x
+#endif
+OUT void run(u32 bytes) {
+  const u32 *o = (const u32 *)orders, *end = o + bytes / 4; while (o < end) switch (*o++) {
+    case OP_BUFFER: bufSet(o[0], (const u8 *)(o + 2), o[1]); o += 2 + ((o[1] + 3) >> 2); break;
+    case OP_FREEBUF: bufFree(o[0]); o++; break;
+    case OP_VAO: { u32 id = o[0]; int n = o[2]; if (id < MOSTID) { vaoFree(id); Vao *v = vaos[id] = zero(sizeof(Vao)); v->ib = o[1]; for (int i = 0; i < 8; i++) v->a[i].buf = -1; for (int i = 0; i < n; i++) { const u32 *q = o + 3 + i * 8; if (q[0] < 8) { Attr *a = &v->a[q[0]]; a->buf = q[1]; a->n = q[2]; a->type = q[3]; a->norm = q[4]; a->stride = q[5]; a->off = q[6]; a->each = q[7]; } } } o += 3 + n * 8; break; }
+    case OP_FREEVAO: vaoFree(o[0]); o++; break;
+    case OP_TEX: if (o[0] < 4096) { texFree(o[0]); texNew(o[0], o[1], o[2], o[3], o[4], o[5]); } o += 6; break;
+    case OP_FILL: if (o[0] < 4096) texFill(o[0], o[1], o + 3); o += 3 + o[2]; break;
+    case OP_MIPS: if (o[0] < 4096 && texs[o[0]]) texShrink(texs[o[0]]); o++; break;
+    case OP_CARDS: if (o[0] < 4096 && o[1] < 4096 && texs[o[0]] && texs[o[1]]) cardShrink(texs[o[0]], texs[o[1]]); o += 2; break;
+    case OP_FREETEX: if (o[0] < 4096) texFree(o[0]); o++; break;
+    case OP_FRAME: readFrame((const float *)o); o += 176; break;
+    case OP_VIEW: view(o[0], o[1], o[2], o[3]); o += 4; break;
+    case OP_DRAW: draw(o); o += 13 + o[12]; break;
+    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 3) : 0, o, o[2])); o += 3 + o[1]; break;
+    case OP_SIDE: envFold(o[0]); o++; break;
+    case OP_PART: bufPart(o[0], o[1], o[2], (const u8 *)(o + 4), o[3]); o += 4 + ((o[3] + 3) >> 2); break;
+    case OP_FILLPART: if (o[0] < 4096) texPart(o[0], o[1], o[2], o + 4, o[3]); o += 4 + o[3]; break;
+    case OP_FORGET: if (o[0] < MOSTID && vaos[o[0]]) { meshFree(vaos[o[0]]->mesh); vaos[o[0]]->mesh = 0; } o++; break;
+    default: return;
+  }
+}
+/** Forgets everything: another scene begins. */
+OUT void wipe(void) {
+#ifdef __wasm__
+  heapAt = 0;
+#endif
+  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0;
+}
+OUT u32 *strip(void) { return FB; }
+OUT u32 *depths(void) { return (u32 *)ZB; }
+#ifndef __wasm__
+#include <stdio.h>
+#include <time.h>
+__attribute__((noinline)) void last(u32 bytes) { run(bytes); __asm__ volatile(""); }
+int main(int n, char **v) { // engine-native stream... : carries out recorded lists; the last one is timed and saved as a picture
+  double t = 0; int rounds = 1; for (int i = 1; i < n; i++) { if (v[i][0] == '-') { rounds = atoi(v[i] + 1); continue; } FILE *f = fopen(v[i], "rb"); if (!f) return 1; fseek(f, 0, SEEK_END); u32 size = ftell(f); rewind(f); u8 *p = need(size); if (fread(p, 1, size, f) != size) return 1; fclose(f); 
+#ifdef TIMES
+    if (i == n - 1) { run(size); memset(spent, 0, sizeof spent); memset(calls, 0, sizeof calls); memset(cnt, 0, sizeof cnt); }
+#endif
+    for (int r = 0; r < (i == n - 1 ? rounds : 1); r++) { struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a); if (i == n - 1) last(size); else run(size); clock_gettime(CLOCK_MONOTONIC, &b); 
+#ifdef TIMES
+      if (i == n - 1) { static unsigned long long was[16]; for (int k = 0; k < 16; k++) { unsigned long long d = spent[k] - was[k]; was[k] = spent[k]; if (!least[k] || d < least[k]) least[k] = d; } }
+#endif
+      t += i == n - 1 ? (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6 : 0; } }
+  { double all_ = 0; (void)all_;
+#ifdef TIMES
+    for (int k = 0; k < 16; k++) all_ += least[k] / 1e6;
+#endif
+    printf("%d x %d, %.2f ms on average, %.1f M cycles at best\n", ST, H, t / rounds, all_); }
+#ifdef TIMES
+  for (int i = 0; i < 16; i++) spent[i] = least[i] * rounds;
+  { static const char *N[] = { "resolve", "ground", "road", "water", "plant", "take", "card", "car", "blot", "flare", "body", "thing", "beam", "bits", "drops" }; for (int i = 0; i < 15; i++) if (calls[i]) printf("  %-8s %5llu calls %8.3f M cycles %7llu triangles %6llu painted %6llu groups %7llu pixels %6.0f cycles/group\n", N[i], calls[i] / rounds, spent[i] / 1e6 / rounds, cnt[i][0] / rounds, cnt[i][1] / rounds, cnt[i][2] / rounds, cnt[i][3] / rounds, cnt[i][2] ? (double)spent[i] / cnt[i][2] : 0.); }
+#endif
+  FILE *f = fopen("out.ppm", "wb"); fprintf(f, "P6 %d %d 255\n", ST, H); for (int i = 0; i < ST * H; i++) fwrite(FB + i, 1, 3, f); fclose(f); return 0;
+}
+#endif

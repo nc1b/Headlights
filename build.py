@@ -3,7 +3,7 @@
 
 The code in src/ is written as modules (import { a } from './b.js', nothing fancier). They are joined in the order in which they need each other.
 Everything in assets/ goes in as text. The finished page never loads anything from anywhere."""
-import base64, hashlib, pathlib, re, sys
+import base64, gzip, hashlib, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC, ASSETS = ROOT / 'src', ROOT / 'assets'
@@ -91,6 +91,11 @@ def build():
     for f in sorted(ASSETS.iterdir()):
         if f.suffix in ('.bin', '.webp', '.woff2'):
             files.append(f'<script type="text/plain" id="file:{f.name}">{base64.b64encode(f.read_bytes()).decode()}</script>')
+    if len(list(ASSETS.glob('engine*.wasm'))) != 2:
+        sys.exit('assets/engine.wasm or assets/engine-old.wasm is missing: run native/build.sh')
+    for f in sorted(ASSETS.glob('*.wasm')):  # the drawing engine for browsers without WebGL (native/)
+        files.append(f'<script type="text/plain" id="file:{f.stem}.bin">{base64.b64encode(gzip.compress(f.read_bytes(), 9, mtime=0)).decode()}</script>')
+    files.append(f'<script type="text/plain" id="file:softworker">{safe(join(SRC / "soft/worker.js"))}</script>')
     files.append(f'<script type="text/plain" id="file:worklet">{safe(join(SRC / "audio/worklet.js"))}</script>')  # the sound runs in a thread of its own
     css = (SRC / 'ui/style.css').read_text(encoding='utf-8')
     for f in ASSETS.glob('*.woff2'):
@@ -101,7 +106,7 @@ def build():
     script = "(() => {\n'use strict';\n" + safe(code) + '\n})();'
     # only this very script and this very style may run; the page may talk to nobody but the service that looks up room codes
     print_of = lambda t: "'sha256-" + base64.b64encode(hashlib.sha256(t.encode()).digest()).decode() + "'"
-    policy = f"default-src 'none'; script-src {print_of(script)} data:; style-src {print_of(css)}; font-src data:; img-src data: blob:; connect-src data: wss://0.peerjs.com; worker-src blob: 'self'; base-uri 'none'; form-action 'none'"
+    policy = f"default-src 'none'; script-src {print_of(script)} data: 'wasm-unsafe-eval'; style-src {print_of(css)}; font-src data:; img-src data: blob:; connect-src data: wss://0.peerjs.com; worker-src blob: 'self'; base-uri 'none'; form-action 'none'"
     out = out.replace('<!--POLICY-->', policy).replace('/*CODE*/', script)
     (ROOT / 'headlights.html').write_text(out, encoding='utf-8')
     return len(out.encode()), len(code)

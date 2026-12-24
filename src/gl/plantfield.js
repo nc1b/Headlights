@@ -22,9 +22,7 @@ void main() {
   vec3 P = rel + p; float thin; vec3 c = paintOf(n, iHow.z, thin); float ao = aAo.x, shade = 1.; if (uSunDir.w > .5) shade = shadowAt(P + n * .06);
   vec3 sum = mix(uEarth.rgb, uSky.rgb, n.z * .5 + .5) * ao; float nl = dot(n, uSunDir.xyz); sum += uSunCol.rgb * (max(nl, 0.) * mix(1., .75, thin) + thin * max(-nl, 0.) * .55) * (uSunDir.w > .5 && uSunDir.w < 1.5 ? shade : .55 * ao);
   int k = int(uCount.x); for (int i = 0; i < k; i++) { vec3 L, q = lampAt(i, P, L); float d = dot(n, L); d = mix(max(d, 0.) * .85 + .10, abs(d) * .45 + .38, thin); if (uLampCol[i].w > .5 && uSunDir.w > 1.5) q *= shade; sum += q * d * (.35 + .65 * ao); }
-#ifdef GLOW
-  sum += uStem.w * vec3(.10, .75, .95) * pow(aPos.z, 1.5) * thin * (.7 + .3 * sin(t * .8 + iAt.x * .3));
-#endif
+  if (uStem.w > 0.) sum += uStem.w * vec3(.10, .75, .95) * pow(aPos.z, 1.5) * thin * (.7 + .3 * sin(t * .8 + iAt.x * .3));
   float T = exp(-thick(P)); vC = shine(c * sum * T + glow(normalize(P)) * (1. - T) + AIR_LEAF(P)); vLayer = aCol.a * 255.; vT = vec3(aUv, 14. + vLayer); gl_Position = uVP * vec4(P, 1.);
 }`;
 const PLANT_FS = `uniform sampler2DArray uGroundTex; in vec3 vC; in vec3 vT; flat in float vLayer; out vec4 o; void main() { vec3 c = vC; if (vLayer > .5) { float m = vLayer < 1.5 ? .056 : vLayer < 2.5 ? .363 : vLayer < 3.5 ? .096 : .059; c *= .35 + .65 * min(texture(uGroundTex, vT).g / m, 2.2); } o = vec4(c, 1.); }`;
@@ -55,7 +53,7 @@ export class PlantField {
     const gl = gfx.gl; this.gfx = gfx; this.pictures = pictures; this.plants = pack.meta.plants; this.vb = gfx.buffer(pack.vb); this.ib = gfx.buffer(pack.ib, true); this.room = 9000; this.inst = gfx.buffer(this.room * 16, false, true); const S = 20;
     this.vao = gfx.array([[0, 4, gl.UNSIGNED_SHORT, true, S, 0, this.vb], [1, 2, gl.BYTE, true, S, 8, this.vb], [2, 2, gl.UNSIGNED_BYTE, true, S, 10, this.vb], [3, 4, gl.UNSIGNED_BYTE, true, S, 12, this.vb], [4, 2, gl.HALF_FLOAT, false, S, 16, this.vb], [5, 3, gl.FLOAT, false, 16, 0, this.inst, 1], [6, 4, gl.UNSIGNED_BYTE, true, 16, 12, this.inst, 1]], this.ib);
     this.solo = gfx.array([[0, 4, gl.UNSIGNED_SHORT, true, S, 0, this.vb], [1, 2, gl.BYTE, true, S, 8, this.vb], [2, 2, gl.UNSIGNED_BYTE, true, S, 10, this.vb], [3, 4, gl.UNSIGNED_BYTE, true, S, 12, this.vb], [4, 2, gl.HALF_FLOAT, false, S, 16, this.vb]], this.ib);
-    this.cards = gfx.array([[0, 2, gl.FLOAT, false, 0, 0, gfx.buffer(Float32Array.from([-1, 0, 1, 0, 1, 1, -1, 1]))], [5, 3, gl.FLOAT, false, 16, 0, this.inst, 1], [6, 4, gl.UNSIGNED_BYTE, true, 16, 12, this.inst, 1]], gfx.buffer(Uint32Array.from([0, 1, 2, 0, 2, 3]), true)); this.tiles = new Map(); this.kinds = []; this.names = new Map();
+    const rows = [0, .05, .14, .35, 1] /* close together at the foot: the light of lamps ends a little above the road */; this.cards = gfx.array([[0, 2, gl.FLOAT, false, 0, 0, gfx.buffer(Float32Array.from(rows.flatMap((y) => [-1, y, 1, y])))], [5, 3, gl.FLOAT, false, 16, 0, this.inst, 1], [6, 4, gl.UNSIGNED_BYTE, true, 16, 12, this.inst, 1]], gfx.buffer(Uint32Array.from([0, 2, 4, 6].flatMap((k) => [k, k + 1, k + 3, k, k + 3, k + 2])), true)); this.tiles = new Map(); this.kinds = []; this.names = new Map();
   }
   compile(defs) { const g = this.gfx; this.pPlant = g.program('plant', PLANT_VS, PLANT_FS, defs); this.pShade = g.program('plant shadow', SHADE_VS, SHADE_FS, defs); this.pTake = g.program('plant picture', TAKE_VS, TAKE_FS, defs); this.pCard = g.program('plant card', CARD_VS, CARD_FS, defs); }
 
@@ -94,7 +92,7 @@ export class PlantField {
   draw(frame, small, see) {
     const g = this.gfx, gl = g.gl; g.bind('uGroundTex', this.pictures.ground); g.state(0); const at = g.use(this.pPlant); gl.bindVertexArray(this.vao);
     for (const k of this.kinds) { let on = false; for (const l of LEVELS) { const b = k.buckets[l]; if (!b?.n) continue; if (!on) { on = true; this.colours(at, k); const far = k.tall ? see : small; gl.uniform4f(at.uKind, k.hard ? 0 : k.tree ? .35 : .10, far * .8, far, this.land.snow ?? 0); } this.from(b.at); const q = l === 4 ? k.p.fine : k.lods[l]; g.draw(q[0], k.bare ? q[2] : q[1], b.n / 4); } }
-    if (this.cardN && this.pics) { const c = g.use(this.pCard); g.bind('uImpA', this.pics[0]); g.bind('uImpB', this.pics[1]); gl.uniform4fv(c.uRect, this.rect); gl.uniform4fv(c.uDim, this.dim); gl.uniform4f(c.uKind, 0, see * .9, see * 1.02, 0); gl.bindVertexArray(this.cards); this.from(this.cardAt); g.draw(0, 6, this.cardN); }
+    if (this.cardN && this.pics) { const c = g.use(this.pCard); g.bind('uImpA', this.pics[0]); g.bind('uImpB', this.pics[1]); gl.uniform4fv(c.uRect, this.rect); gl.uniform4fv(c.uDim, this.dim); gl.uniform4f(c.uKind, 0, see * .9, see * 1.02, 0); gl.bindVertexArray(this.cards); this.from(this.cardAt); g.draw(0, 24, this.cardN); }
   }
   /** Trees between a lamp and what it shines on. */
   cast(reach) { const g = this.gfx, gl = g.gl, at = g.use(this.pShade); g.state(0); gl.bindVertexArray(this.vao); for (const k of this.kinds) { if (!k.tall) continue; let on = false; for (let l = 0; l < 3; l++) { const b = k.buckets[l]; if (!b?.n) continue; if (!on) { on = true; gl.uniform3fv(at.uLo, k.p.lo); gl.uniform3fv(at.uSize, k.p.size); } this.from(b.at); const q = k.lods[Math.min(l + 1, k.lods.length - 1)]; g.draw(q[0], k.bare ? q[2] : q[1], b.n / 4); } } }

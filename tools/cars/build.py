@@ -108,18 +108,37 @@ def make(c, look=None):
     A = shade(P, N, BVHTree.FromPolygons(bp, bt)); A[m == M['glass']] = 1; o = {'P': P, 'N': N, 'm': m, 'A': A, 'T': T}; print(f"{c['name']:<14} {len(T)} triangles, {len(P)} corners, {time.time() - t0:.0f} s"); return o
 
 
-def far(o, share): # farther away: fewer triangles, everything small goes
-    keep = ~np.isin(o['m'][o['T'][:, 0]], [M['seat'], M['turn'], M['white'], M['plate'], M['cloth']]); T = o['T'][keep]; key = np.round(o['P'] * 2000).astype(int); u, inv = np.unique(np.concatenate([key, o['m'][:, None]], 1), axis=0, return_inverse=True); inv = inv.ravel(); P = np.zeros((len(u), 3)); P[inv] = o['P']; m = np.zeros(len(u), int); m[inv] = o['m']; Q, R = thin(P, inv[T], int(len(T) * share))
-    a, b, c = (Q[R[:, k]] for k in range(3)); fn = np.cross(b - a, c - a); l = np.linalg.norm(fn, axis=1); R, fn = R[l > 1e-9], (fn / (l[:, None] + 1e-12))[l > 1e-9]; mid = Q[R].mean(1); src = o['P'][o['T']].mean(1); sn = np.cross(o['P'][o['T'][:, 1]] - o['P'][o['T'][:, 0]], o['P'][o['T'][:, 2]] - o['P'][o['T'][:, 0]]); sn /= np.linalg.norm(sn, axis=1)[:, None] + 1e-12
+FAR = {'Route 13': .30, 'Granite': .26, 'Scorpion': .33} # share of the triangles that the coarsest model keeps, where the usual one is not enough
+
+
+def far(o, share, near=None): # farther away: fewer triangles, small things go. Every piece that hangs together is thinned out by itself: a lamp may lose corners, but it never spreads over the paint next to it
     from scipy.spatial import cKDTree
-    near = cKDTree(np.concatenate([src, sn * .25], 1)).query(np.concatenate([mid, fn * .25], 1))[1]; tm = o['m'][o['T'][near, 0]]; tree = cKDTree(np.concatenate([o['P'], o['N'] * .3], 1)); key, OP, ON, OM, OA = {}, [], [], [], []; ix = np.zeros_like(R)
-    J = tree.query(np.concatenate([Q[R].reshape(-1, 3), np.repeat(fn, 3, 0) * .3], 1))[1].reshape(-1, 3)
-    for i in range(len(R)):
-        for k in range(3):
-            v, j = R[i, k], J[i, k]; n = o['N'][j]; n = fn[i] if n @ fn[i] < .3 else n; q = (v, tm[i], tuple(np.round(n * 3).astype(int)))
-            if q not in key: key[q] = len(OP); OP.append(Q[v]); ON.append(n); OM.append(tm[i]); OA.append(o['A'][j])
-            ix[i, k] = key[q]
-    return {'P': np.array(OP), 'N': np.array(ON), 'm': np.array(OM), 'A': np.array(OA), 'T': ix}
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    near = share > .2 if near is None else near; gone = ['seat', 'cloth', 'plate'] + ([] if near else ['turn', 'white', 'sign']); hidden = ['inside', 'under'] # hardly seen from outside
+    tm = o['m'][o['T'][:, 0]]; OP, ON, OM, OA, OT = [], [], [], [], []; at = 0
+    for name, mt in M.items():
+        T = o['T'][tm == mt]
+        if name in gone or not len(T): continue
+        key = np.round(o['P'] * 2000).astype(int); own = np.unique(T); u, inv = np.unique(key[own], axis=0, return_inverse=True); inv = inv.ravel(); full = np.zeros(len(o['P']), int); full[own] = inv; P = np.zeros((len(u), 3)); P[inv] = o['P'][own]; W = full[T]
+        lab = connected_components(coo_matrix((np.ones(len(W) * 2), (np.concatenate([W[:, 0], W[:, 1]]), np.concatenate([W[:, 1], W[:, 2]]))), shape=(len(P),) * 2), directed=False)[1][W[:, 0]]; tree = cKDTree(np.concatenate([o['P'][own], o['N'][own] * .3], 1)); seen = {}
+        for piece in np.unique(lab):
+            w = W[lab == piece]; q = P[np.unique(w)]; size = np.sort(np.ptp(q, 0)); lamp = name in ('tail', 'head', 'lamp'); want = int(len(w) * share * (.5 if name in hidden and not near else 1)); floor = 40 if near else 16
+            if want < floor:
+                if not near and not lamp and size[1] < .16: continue # a bar or a strip: better nothing than a blade
+                want = min(len(w), floor)
+            Q, R = thin(P, w, want)
+            if not len(R): continue
+            a, b, c = (Q[R[:, k]] for k in range(3)); fn = np.cross(b - a, c - a); l = np.linalg.norm(fn, axis=1); R, fn = R[l > 1e-9], (fn / (l[:, None] + 1e-12))[l > 1e-9]
+            if not len(R): continue
+            J = own[tree.query(np.concatenate([Q[R].reshape(-1, 3), np.repeat(fn, 3, 0) * .3], 1))[1]].reshape(-1, 3); ix = np.zeros_like(R)
+            for i in range(len(R)):
+                for k in range(3):
+                    v, j = R[i, k], J[i, k]; n = o['N'][j]; n = fn[i] if n @ fn[i] < .3 else n; q = (piece, v, tuple(np.round(n * 3).astype(int)))
+                    if q not in seen: seen[q] = at; at += 1; OP.append(Q[v]); ON.append(n); OM.append(mt); OA.append(o['A'][j])
+                    ix[i, k] = seen[q]
+            OT.append(ix)
+    return {'P': np.array(OP), 'N': np.array(ON), 'm': np.array(OM), 'A': np.array(OA), 'T': np.concatenate(OT)}
 
 
 def rows(o, scale): # 12 bytes: place, material, shade, normal
@@ -191,14 +210,18 @@ def write(folder, out):
     hpk(pathlib.Path(out), meta, np.concatenate(vb), np.concatenate(ib)); print(out, round(pathlib.Path(out).stat().st_size / 1e6, 2), 'MB', list(meta['cars']), list(meta['rims']))
 
 
-if __name__ == '__main__': # build.py --to folder [names] | --rims folder [names] | --pack folder file
+if __name__ == '__main__': # build.py --to folder [names] | --far folder [names] | --rims folder [names] | --pack folder file
     from cars import CARS
     from wheels import RIMS
     mode, folder, names = sys.argv[1], sys.argv[2], sys.argv[3:]
     if mode == '--pack': write(folder, names[0])
+    elif mode == '--far': # only the thinner models again
+        for c in CARS:
+            f = pathlib.Path(folder) / f"{c['name']}.npz"
+            if f.exists() and (not names or c['name'] in names): z = np.load(f); o = {k: z[f'{k}0'] for k in 'PNmAT'}; L = [o, far(o, .30), far(o, FAR.get(c['name'], .15), False)]; np.savez_compressed(f, **{f'{k}{i}': v for i, l in enumerate(L) for k, v in l.items()}); print(c['name'], [len(l['T']) for l in L], flush=True)
     elif mode == '--rims': [np.savez_compressed(f'{folder}/rim_{n}.npz', **{f'{k}{i}': v for i, l in enumerate((lambda o: [o, far(o, .22)])(rim(n, f))) for k, v in l.items()}) for n, f in RIMS if not names or n in names]
     else:
         for c in CARS:
             if names and c['name'] not in names: continue
-            o = make(c); L = [o, far(o, .30), far(o, .08)]; np.savez_compressed(f"{folder}/{c['name']}.npz", **{f'{k}{i}': v for i, l in enumerate(L) for k, v in l.items()})
+            o = make(c); L = [o, far(o, .30), far(o, FAR.get(c['name'], .15), False)]; np.savez_compressed(f"{folder}/{c['name']}.npz", **{f'{k}{i}': v for i, l in enumerate(L) for k, v in l.items()})
             if mode == '--look': picture(o, c, f"{folder}/{c['name']}")

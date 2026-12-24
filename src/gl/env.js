@@ -9,8 +9,13 @@ export class Env {
   }
   /** Draws `count` sides of the world around `eye`; the first time all six. */
   take(scene, eye, light, count) {
-    const g = this.gfx, gl = g.gl, F = scene.frame, see = Math.min(scene.see, 130); if (this.fresh) { count = 6; this.fresh = false; }
-    for (let k = 0; k < count; k++) { const i = this.next; this.next = (i + 1) % 6; const [f, u] = FACES[i]; F.look(eye, f, u, Math.PI / 2, 1, .3, see * 1.5, light.time); light.set(F); const tiles = scene.land.plan(F, see, 0, 0), [, , s2] = lodSteps(0); scene.plants.sort(F, tiles, [0, 0, Math.min(s2, 15)], 0, see); g.bind('uShadowMap', scene.noShadow); F.upload(0); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[i]); gl.viewport(0, 0, this.n, this.n); g.state(0, '', true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); scene.plants.draw(F, 0, see); scene.things.solid(F, scene); scene.land.draw(F, tiles, 1); scene.sky.draw(F, scene.air, null, 0); scene.land.drawRoads(F, see, 1); }
+    const gl = this.gfx.gl; if (this.fresh) { count = 6; this.fresh = false; }
+    for (let k = 0; k < count; k++) { const i = this.next; this.next = (i + 1) % 6; drawSide(scene, i, eye, light, () => { gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[i]); gl.viewport(0, 0, this.n, this.n); this.gfx.state(0, '', true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }); }
     gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.tex); gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
   }
+}
+/** The world seen from `eye` through one side of a cube. begin: makes the place ready where it goes. */
+export function drawSide(scene, i, eye, light, begin) {
+  const F = scene.frame, see = Math.min(scene.see, 130), [f, u] = FACES[i]; F.look(eye, f, u, Math.PI / 2, 1, .3, see * 1.5, light.time); light.set(F); const tiles = scene.land.plan(F, see, 0, 0), [, , s2] = lodSteps(0); scene.plants.sort(F, tiles, [0, 0, Math.min(s2, 15)], 0, see); scene.gfx.bind('uShadowMap', scene.noShadow); F.upload(0);
+  begin(); scene.plants.draw(F, 0, see); scene.things.solid(F, scene); scene.land.draw(F, tiles, 1); scene.sky.draw(F, scene.air, null, 0); scene.land.drawRoads(F, see, 1);
 }

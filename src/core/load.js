@@ -7,7 +7,11 @@ async function pixels(name) {
   for (let y = 0; y < b.height; y += h) { const part = await createImageBitmap(b, 0, y, b.width, h, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, part); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.readPixels(0, 0, b.width, h, gl.RGBA, gl.UNSIGNED_BYTE, out.subarray(y * b.width * 4)); part.close?.(); }
   gl.getExtension('WEBGL_lose_context')?.loseContext(); return { out, width: b.width };
 }
-export async function loadAll(step = () => {}) {
-  const jobs = { plants: pack('plants.bin'), trollvei: pack('trollvei.bin'), cars: pack('cars.bin'), people: pack('people.bin'), monsters: pack('monsters.bin'), faces: picture('faces.webp'), hair: picture('hair.webp'), groundRaw: pixels('ground.webp'), road: picture('road.webp') }, names = Object.keys(jobs); let done = 0; const out = {}; await Promise.all(names.map(async (n) => { out[n] = await jobs[n]; step(++done / names.length); })); out.ground = { width: out.groundRaw.width }; out.groundBytes = out.groundRaw.out; return out;
+/** The same without WebGL: the fourth channel lies beside the colours (tools/convert/flat.py). */
+async function flat(name) { const b = await picture(name), c = document.createElement('canvas'), w = b.width / 2, h = b.height; c.width = b.width; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); const s = g.getImageData(0, 0, b.width, h).data, out = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w * 2 + x) * 4, o = (y * w + x) * 4; out[o] = s[i]; out[o + 1] = s[i + 1]; out[o + 2] = s[i + 2]; out[o + 3] = s[i + w * 4]; } return { out, width: w, height: h }; }
+/** Pictures of ground and road. soft: small ones for our own drawing engine. */
+export async function grounds(soft) { const [g, road] = await Promise.all(soft ? [flat('ground-flat.webp'), flat('road-flat.webp')] : [pixels('ground.webp'), picture('road.webp')]); return { ground: { width: g.width }, groundBytes: g.out, road }; }
+export async function loadAll(step = () => {}, soft = false) {
+  const jobs = { plants: pack('plants.bin'), trollvei: pack('trollvei.bin'), cars: pack('cars.bin'), people: pack('people.bin'), monsters: pack('monsters.bin'), faces: picture('faces.webp'), hair: picture('hair.webp'), lie: grounds(soft) }, names = Object.keys(jobs); let done = 0; const out = {}; await Promise.all(names.map(async (n) => { out[n] = await jobs[n]; step(++done / names.length); })); const { lie, ...rest } = out; return { ...rest, ...lie };
 }
 export const rawFile = bytes;
