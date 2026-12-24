@@ -1,7 +1,7 @@
-// What goes on in the streets of the city: parked cars and traffic. Nobody sends any of it around: every computer makes the same out of the seed and the clock that all share. Whoever gets in the way is waited for; whatever is hit rolls away and stands there with its lights blinking.
+// What goes on in the streets of the city: parked cars, traffic, people. Nobody sends any of it around: every computer makes the same out of the seed and the clock that all share. Whoever gets in the way is waited for; whatever is hit rolls away and stands there with its lights blinking. People jump aside in time, always.
 import { Dice, clamp, wrap, ease, M, V } from '../core/math.js';
 import { cleanCar } from './looks.js';
-import { loneMesh, carcass } from '../world/things.js';
+import { KERB } from '../world/coast.js';
 
 /** What people drive here: car, colour, finish, wheels. */
 const DRIVE = [['Vesper', '#f4f0e6', 'Pearl', 'Turbine'], ['Kaze', '#12a7a0', 'Metallic', 'Mesh'], ['Low Tide', '#f08aa0', 'Candy', 'Wire'], ['Granite', '#1c1f24', 'Gloss', 'Blade'], ['Pip', '#f6c81e', 'Gloss', 'Steel'], ['Brawler', '#d8202a', 'Metallic', 'Torque'], ['Bongo', '#8fd6e4', 'Gloss', 'Moon'], ['Kaze', '#c3c8ce', 'Metallic', 'Blade'], ['Mulehide', '#2f7fc4', 'Metallic', 'Torque'], ['Vesper', '#f0661a', 'Metallic', 'Mesh'], ['Low Tide', '#38c0a6', 'Candy', 'Moon'], ['Patrol', '#f2f2ee', 'Gloss', 'Steel']];
@@ -13,12 +13,18 @@ export class Street {
   /** traffic: 0 none, 1 some, 2 a lot. */
   constructor(scene, ground, things, { traffic = 1, seed = 1 } = {}) {
     this.scene = scene; this.ground = ground; this.things = things; this.skins = []; this.toys = []; const d = this.d = new Dice(seed, 17, 3); this.parked = things.parked.map((p) => { const i = d.int(DRIVE.length - 1), up = ground.normal(p.x, p.y, 1.2), y = p.yaw + d.range(-.03, .03); return { i, x: p.x, y: p.y, m: place([p.x, p.y, p.z], y, up), wheels: [0, 1, 2, 3].map((k) => ({ spin: d.range(0, 6), steer: k < 2 ? d.range(-.2, .2) : 0, up: 0 })), lights: OFF, dirt: 0 }; });
-    this.tours = []; this.cars = []; if (traffic) this.plan(d, traffic); this.t = 0;
+    this.tours = []; this.cars = []; if (traffic) this.plan(d, traffic); this.t = 0; this.folk = things.people.map((p) => ({ ...p, i: d.int(5), k: d.int(2), tint: d.int(16), hx: p.x, hy: p.y, hz: p.z, v: 1.15 + d.next() * .4, run: 0, back: 0, shade: 11, look: 0 }));
   }
   skin(i) { if (!this.skins[i]) { if (this.made > (this.ago ? 0 : 3)) return null; this.made++; const [car, a, finish, rim] = DRIVE[i], patrol = car === 'Patrol'; this.skins[i] = this.scene.cars.skin(cleanCar({ car, colours: { a, b: '#17181b', c: '#17181b' }, finish, pattern: patrol ? 'Patrol' : 'None', number: '', words: patrol ? 'BEACH PATROL' : '', wordColour: '#1c2d6b', plate: 'PLM ' + (100 + i * 71), rim, rimColour: '#c9ccd0', rimFinish: i % 3 ? 'Satin' : 'Chrome', tint: 2 }), Math.min(1, this.scene.tier)); } return this.skins[i]; }
-  /** The simple car for far away. */
-  toy(i) { return this.toys[i] ??= loneMesh(this.scene.things, (f) => carcass(f, rgb(DRIVE[i][1]))); }
-  gone() { for (const s of this.skins) s?.drop(); for (const t of this.toys) if (t) this.scene.things.drop(t); this.skins = []; this.toys = []; }
+  /** The simple car for far away: the same body with its corners drawn together on a grid of a hand's width, and four wheels. */
+  toy(i) {
+    if (this.toys[i]) return this.toys[i]; const S = this.scene, P = S.packs.cars, car = P.meta.cars[DRIVE[i][0]], [first, count, glass] = car.lods[2], k = car.scale / 32767, rows = new Int16Array(P.vb.buffer, P.vb.byteOffset, P.vb.byteLength >> 1), bytes = new Uint8Array(P.vb.buffer, P.vb.byteOffset, P.vb.byteLength), paint = rgb(DRIVE[i][1]), COL = { 0: paint, 2: [26, 34, 40], 3: [24, 24, 26], 4: [196, 198, 202], 5: [236, 232, 214], 6: [150, 18, 16], 7: [170, 84, 14], 9: [40, 34, 32], 10: [64, 46, 36], 11: [18, 18, 20], 14: [200, 200, 190] }, G = [.20, .28, .14], cells = new Map(), id = new Map(), v = [], ix = [];
+    const cell = (n) => { let c = id.get(n); if (c) return c; const p = [0, 1, 2].map((q) => rows[n * 6 + q] * k), key = p.map((x, q) => Math.round(x / G[q])).join(); c = cells.get(key); if (!c) cells.set(key, c = { p: [0, 0, 0], n: 0, key }); for (let q = 0; q < 3; q++) c.p[q] += p[q]; c.n++; id.set(n, c); return c; }, tris = []; for (let t = first; t < first + count + glass; t += 3) { const q = [P.ib[t], P.ib[t + 1], P.ib[t + 2]], c = q.map(cell); if (c[0] === c[1] || c[1] === c[2] || c[0] === c[2]) continue; tris.push([c, bytes[q[0] * 12 + 6]]); }
+    const had = new Set(), put = (A, B, C, col) => { const n = V.norm(V.cross(V.sub(B, A), V.sub(C, A))), o = v.length / 12; for (const p of [A, B, C]) v.push(...p, ...n, ...col, 255, -1, -1); ix.push(o, o + 1, o + 2); }; for (const [c, m] of tris) { const key = c.map((x) => x.key).sort().join('|'); if (had.has(key)) continue; had.add(key); put(...c.map((x) => x.p.map((y) => y / x.n)), COL[m] ?? [44, 44, 46]); }
+    for (const w of car.wheels) for (const s of [-1, 1]) for (const [r, x, col] of [[w.r, w.x + w.w * .45, [20, 20, 22]], [w.r * .6, w.x + w.w * .47, [150, 152, 156]]]) for (let q = 0; q < 8; q++) { const a = q / 8 * 6.2832, b = (q + 1) / 8 * 6.2832, at = (t) => [s * x, w.y + Math.cos(t) * r, w.r + Math.sin(t) * r], M_ = [s * x, w.y, w.r]; if (s > 0) put(M_, at(a), at(b), col); else put(M_, at(b), at(a), col); }
+    return (this.toys[i] = S.things.mesh(v, ix));
+  }
+  gone() { this.scene.plants.guests = null; for (const s of this.skins) s?.drop(); for (const t of this.toys) if (t) this.scene.things.drop(t); this.skins = []; this.toys = []; }
 
   // ---- ways through the town: closed ones, always on the right-hand side
   plan(d, much) {
@@ -53,10 +59,23 @@ export class Street {
   /** How far it is to the next car in the way of somebody who drives by himself. */
   ahead(x, y, yaw, v) { const s = Math.sin(yaw), c = Math.cos(yaw); let gap = 99; for (const o of this.cars) { const dx = o.x - x, dy = o.y - y, f = dx * s + dy * c, r = Math.abs(dx * c - dy * s); if (f > 2 && f < 12 + v * 2 && r < 1.9) gap = Math.min(gap, f - 5); } return gap; }
 
+  /** Walks, stands, sits; and runs when something fast comes near. fears: { x, y, vx, vy, wild }: cars, and what hunts. */
+  live(dt, t, fears, eye) {
+    this.about = []; const G = this.ground, Q = G.shade?.sun ? G.shade : null; for (const p of this.folk) {
+      const dx = p.x - eye[0], dy = p.y - eye[1], q = dx * dx + dy * dy; if (q > 12100) { if (p.run || p.back) { p.run = p.back = 0; p.x = p.hx; p.y = p.hy; } if (p.how !== 'walk') continue; }
+      if (p.how === 'walk' && !p.run && !p.back) { const e = p.e, a = 13, l = e.long - 2 * a, w = ((p.s + p.way * p.v * t) % (2 * l) + 2 * l) % (2 * l), on = w < l, s = a + (on ? w : 2 * l - w), r = G.onRoad(e, s, p.side * (e.half + KERB + p.off)); p.x = p.hx = r.x; p.y = p.hy = r.y; p.face = r.head + (on === p.way > 0 ? 0 : Math.PI); const X = r.x - eye[0], Y = r.y - eye[1]; if (X * X + Y * Y > 12100) continue; p.z = G.height(r.x, r.y); }
+      for (const f of fears) { const x = p.x - f.x, y = p.y - f.y, d2 = x * x + y * y, sp = Math.hypot(f.vx, f.vy), far = f.wild ? 15 : 2.6 + sp * .42; if (d2 > far * far || (!f.wild && sp < 2.5)) continue; const d = Math.sqrt(d2) || 1; if (!f.wild && (x * f.vx + y * f.vy) / (d * sp) < .35 && d > 2.4) continue; const side = x * f.vy - y * f.vx > 0 ? 1 : -1; p.to = f.wild ? Math.atan2(x, y) : Math.atan2(f.vy * side, -f.vx * side) + side * .35 * (p.k ? 1 : -1); p.run = f.wild ? 1.4 : .8; p.fast = f.wild ? 5.5 : Math.max(5, sp * .42); p.back = 5 + p.i; }
+      if (p.run > 0) { p.run -= dt; p.face = p.to; p.x += Math.sin(p.to) * p.fast * dt; p.y += Math.cos(p.to) * p.fast * dt; p.z = G.height(p.x, p.y); } else if (p.back > 0) { p.back -= dt; if (p.back <= 0) { const x = p.hx - p.x, y = p.hy - p.y, d = Math.hypot(x, y); if (d > .25) { p.back = 1e-3; p.face = Math.atan2(x, y); const go = Math.min(d, 1.5 * dt); p.x += x / d * go; p.y += y / d * go; p.z = G.height(p.x, p.y); p.going = true; } else { p.back = 0; p.x = p.hx; p.y = p.hy; if (p.hz) p.z = p.hz; p.going = false; p.face = this.things.people[this.folk.indexOf(p)].face; } } }
+      if (t > p.look) { p.look = t + .6; p.shade = Math.round(6 + 5 * (Q ? Q.at(p.x, p.y, p.z + .9) : 1)); } this.about.push(p); }
+  }
+  /** As pictures, together with the plants (gl/plantfield.js): 16 bytes each. */
+  guests(eye) {
+    const P = this.scene.plants, n = this.about?.length ?? 0; if (!n) { P.guests = null; return; } const B = this.rows ??= { d: new Uint32Array(1024), n: 0 }; if (B.d.length < n * 4) B.d = new Uint32Array(n * 8); if (B.f?.buffer !== B.d.buffer) { B.f = new Float32Array(B.d.buffer); B.u = new Uint8Array(B.d.buffer); } let o = 0; const patches = this.scene.cars.patches; for (const p of this.about) { const moves = p.run > 0 || p.going || (p.how === 'walk' && !p.back), name = moves ? (p.k ? 'walk_b' : 'walk_a') + ((this.t * (p.run > 0 ? 5.5 : 2.1) + p.i * .37) % 1 < .5 ? '' : '2') : p.how === 'walk' || p.back > 0 || p.how === 'stand' ? 'folk_' + 'abcde'[p.i] : p.how + (p.k ? '_b' : '_a'), id = P.names.get(name); if (id === undefined) continue; const a = -(p.face + Math.PI) / 6.28318531; B.f[o] = p.x; B.f[o + 1] = p.y; B.f[o + 2] = p.z + (moves ? .025 * Math.abs(Math.sin(this.t * 6.6 + p.i)) : 0); B.u[o * 4 + 12] = Math.floor((a - Math.floor(a)) * 256); B.u[o * 4 + 13] = 38 + p.i % 4; B.u[o * 4 + 14] = p.tint << 4 | p.shade; B.u[o * 4 + 15] = id; o += 4; if (p.how !== 'lie' && (p.x - eye[0]) ** 2 + (p.y - eye[1]) ** 2 < 900) patches.push([p.x, p.y, p.z, .30]); } B.n = o; P.guests = B;
+  }
   /** Adds everything that can be seen to the lists of the scene. */
   show(eye, fwd, dark) {
     const S = this.scene, Q = this.ground.shade?.sun ? this.ground.shade : null, [many, real, far] = (S.gfx.own ? OWN : MUCH)[S.lite ? 0 : S.tier], list = []; this.made = 0; for (const c of this.parked) { const x = c.x - eye[0], y = c.y - eye[1], q = x * x + y * y; if (q < far * far && x * fwd[0] + y * fwd[1] > -9) list.push([q, c]); } for (const c of this.cars) { const x = c.x - eye[0], y = c.y - eye[1], q = x * x + y * y; if (q < far * far && x * fwd[0] + y * fwd[1] > -9) list.push([q * .8, c]); if (!c.off) { c.lights.head = c.lights.tail = dark ? 1 : 0; } }
-    list.sort((a, b) => a[0] - b[0]); let n = 0; for (const [q, c] of list) { const s = n < many && q < real * real ? this.skin(c.i) : null; if (s) { n++; c.skin = s; if (Q && (c.sun === undefined || c.tour)) { const k = Q.at(c.m[12], c.m[13], c.m[14] + .6); c.sun = c.sun === undefined || !c.tour ? k : c.sun + (k - c.sun) * .2; } S.cars.add(c); } else S.things.loose.push({ mesh: this.toy(c.i), m: c.m, r: 3 }); } this.ago = 1;
+    list.sort((a, b) => a[0] - b[0]); let n = 0; for (const [q, c] of list) { const s = n < many && q < real * real ? this.skin(c.i) : null; if (s) { n++; c.skin = s; if (Q && (c.sun === undefined || c.tour)) { const k = Q.at(c.m[12], c.m[13], c.m[14] + .6); c.sun = c.sun === undefined || !c.tour ? k : c.sun + (k - c.sun) * .2; } S.cars.add(c); } else S.things.loose.push({ mesh: this.toy(c.i), m: c.m, r: 3 }); } this.ago = 1; this.guests(eye);
   }
 }
 const wrapTo = (x, l) => { x = ((x % l) + l) % l; return x > l / 2 ? x - l : x; };

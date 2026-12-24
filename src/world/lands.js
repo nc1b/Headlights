@@ -43,7 +43,7 @@ export const LANDS = [
     wood: .85, trees: [[DEEP, 20, 3, 160, 0, 0, .85, 1.15], [EDGE, 26, 3.8, 160, 30, .25, .85, 1.15], [BIRCHES, 26, 2.6, 160, 30, .25, .85, 1.25], [BUSHES, 34, 2, 30, 14, .3, .8, 1.3], [YOUNG, 10, 2.6, 60, 20, .5, .7, 1.2], [ROCKS, 3, 2.5, 120, 24, .4, .6, 1.4]],
     small: [[VERGE, 1000, .15, 1.7, 0, 0, .8, 1.3], [FERNS, 260, 1.6, 90, 9, .2, .85, 1.3], [BERRIES, 150, 2.6, 90, 9, .3, .8, 1.2], [['mushrooms'], 170, .7, 60, 7, .4, .9, 2.1]] },
   { name: 'Palmera Beach', about: 'Palms, neon and the sea. Everybody is out tonight', hills: .7, flat: true, ditch: 0, soft: .1, water: -2.1, coast: true, layers: [G.slabs, G.slabs, G.tarmac, G.beach], tiles: [3, 3, 2, 2.6], tints: [[1.10, 1.04, .97], [1.12, .98, .89], [1.1, 1.1, 1.1], [.98, .95, .90]], road: { ...TARMAC, lines: 2, edge: 2.45, street: 1 }, leaf: SUMMER, needle: DARK, city: true,
-    trees: [[['palm_tall', 'palm_royal', 'palm_coco'], 0, 5, 160, 0, 0, 1, 1]], small: [[['palm_low', 'bush_a', 'bush_b', 'bush_c', 'hedge', 'agave'], 0, 5, 90, 0, 0, 1, 1]] }, // all of them are planted by hand: src/world/coast.js
+    trees: [[['palm_tall', 'palm_royal', 'palm_coco'], 0, 5, 160, 0, 0, 1, 1], [['folk_a', 'folk_b', 'folk_c', 'folk_d', 'folk_e', 'walk_a', 'walk_b', 'walk_a2', 'walk_b2', 'sit_a', 'sit_b', 'lie_a', 'lie_b'], 0, 5, 160, 0, 0, 1, 1]], small: [[['palm_low', 'bush_a', 'bush_b', 'bush_c', 'hedge', 'agave'], 0, 5, 90, 0, 0, 1, 1]] }, // all of them are planted by hand: src/world/coast.js
 ];
 
 /** The ten skies. Light in the units of RallyBench's film, where the open sky of its grey day gives .40 from above. sun: height and compass direction in degrees, its light; up: light of the open sky; zenith, rim: what the sky looks like above and at the horizon;

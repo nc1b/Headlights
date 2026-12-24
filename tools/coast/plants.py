@@ -1,10 +1,12 @@
-"""Palms, hedges and flowers for the coast city -> assets/coast.bin, coast.webp, coast-light.webp, in the same form as the pictures of the wood (tools/rally/flora/).      <python with bpy> tools/coast/plants.py assets [only=palm_tall] [--look folder]
-Every plant is built from single leaves and photographed from the side three times: its own colours, how much light from above each point gets, how much of the light of lamps beside the eye it throws back."""
+"""Palms, hedges, flowers and the people of the coast city -> assets/coast.bin, coast.webp, coast-light.webp, in the same form as the pictures of the wood (tools/rally/flora/).      <python with bpy> tools/coast/plants.py assets folk=<what people.mjs wrote> [keep=<folder>] [only=palm_tall] [--look folder]
+Every plant is built from single leaves and photographed from the side three times: its own colours, how much light from above each point gets, how much of the light of lamps beside the eye it throws back.
+People (people.mjs) are photographed from eight sides, so that they look where they should whoever goes past. keep: pictures that are there already are not taken again."""
 import json, math, pathlib, random, sys
 import bpy
 import numpy as np
 from PIL import Image
-OUT = pathlib.Path(sys.argv[1]); LOOK = pathlib.Path(sys.argv[sys.argv.index('--look') + 1]) if '--look' in sys.argv else None; ONLY = next((a[5:].split(',') for a in sys.argv if a.startswith('only=')), None); W, H = 2048, 1536
+OUT = pathlib.Path(sys.argv[1]); LOOK = pathlib.Path(sys.argv[sys.argv.index('--look') + 1]) if '--look' in sys.argv else None; ONLY = next((a[5:].split(',') for a in sys.argv if a.startswith('only=')), None); W, H = 2048, 2816
+ARG = lambda k: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + '=')), None); KEEP = pathlib.Path(ARG('keep')) if ARG('keep') else None; FOLK = {q['name']: q for q in json.loads(pathlib.Path(ARG('folk')).read_text())} if ARG('folk') else {}
 
 class Leaves:
     """Thin things as quads, each with its colour."""
@@ -66,32 +68,59 @@ def bush(r, flower=None): # a round shrub with broad leaves, maybe in flower
     for i in range(1500): a = r.random() * math.tau; z = r.random(); e = (1 - z * z) ** .5; k = r.uniform(.78, 1.0) * (1 + .12 * math.sin(a * 3 + z * 5)); p = np.array([math.cos(a) * e * .86, math.sin(a) * e * .5, z * 1.08 + .05]) * k; d = np.array([math.cos(a) * e, math.sin(a) * e, .5 + z]); d = d / np.linalg.norm(d) + np.array([r.uniform(-.6, .6) for _ in range(3)]); d /= np.linalg.norm(d); s = np.cross(d, (r.uniform(-1, 1), r.uniform(-1, 1), .5)); s /= np.linalg.norm(s); col = near(flower, r, .15) if flower and r.random() < .30 and z > .12 else near(GREEN if r.random() < .5 else DEEP, r); L.blade(p, d, s, r.uniform(.11, .18), .085, .5, col, 2)
     return L, 2.2, 1.4
 def hedge(r):
-    L = Leaves(); L.quad((-1, -.27, 0), (1, -.27, 0), (1, -.27, .80), (-1, -.27, .80), CORE); L.quad((-1, -.27, .80), (1, -.27, .80), (1, .3, .80), (-1, .3, .80), CORE)
+    L = Leaves(); L.quad((-1, -.27, 0), (1, -.27, 0), (1, -.27, .86), (-1, -.27, .86), CORE); L.quad((-1, -.27, .83), (1, -.27, .83), (1, .3, .83), (-1, .3, .83), CORE)
     for i in range(4600): x = r.uniform(-1.0, 1.0); p, d = ((x, -.32 + r.uniform(-.03, .03), r.uniform(0, .82)), (0, -1, .3)) if r.random() < .6 else ((x, r.uniform(-.32, .32), .84 + r.uniform(-.03, .03)), (0, 0, 1)); d = np.array(d) + [r.uniform(-.7, .7) for _ in range(3)]; d /= np.linalg.norm(d); s = np.cross(d, (r.uniform(-1, 1), .3, r.uniform(-1, 1))); s /= np.linalg.norm(s); L.blade(p, d, s, r.uniform(.05, .09), .05, .3, near(GREEN if r.random() < .45 else DEEP, r), 1)
     return L, 2.1, .95
 def spikes(r): # an agave, for the strip between the road and the sand
     L = Leaves()
     for i in range(34): u = 1.45 - 1.25 * i / 34; a = i * 2.399; d = np.array([math.cos(a) * math.cos(u), math.sin(a) * math.cos(u), math.sin(u)]); L.blade((0, 0, .05), d, (-math.sin(a), math.cos(a), 0), r.uniform(.75, 1.0), .17, .12, near((.15, .22, .14), r, .12), 4)
     return L, 2.1, 1.15
-PLANTS = [('palm_tall', tall, 3, 240, 800, True), ('palm_royal', royal, 3, 420, 736, True), ('palm_coco', coco, 3, 500, 600, True), ('palm_low', low, 2, 240, 164, False), ('bush_a', bush, 2, 196, 124, False), ('bush_b', lambda r: bush(r, (.62, .06, .22)), 2, 196, 124, False), ('bush_c', lambda r: bush(r, (.75, .33, .04)), 2, 196, 124, False), ('hedge', hedge, 2, 256, 116, False), ('agave', spikes, 2, 160, 88, False)] # name, how it is made, pictures, size of each, tree?
+PIC = {k: np.asarray(Image.open(OUT / f'{k}.webp').convert('RGBA')).astype(np.float32) / 255 for k in ('clothes', 'faces')} if FOLK else {}
+def seen(im, u, v): h, w = im.shape[:2]; return im[np.clip((v * h).astype(int), 0, h - 1), np.clip((u * w).astype(int), 0, w - 1)]
+def person(name, k, n):
+    """One of people.mjs, seen from side k of n: colours as in src/gl/bodies.js, worked out at every corner."""
+    q = FOLK[name]; v = np.array(q['v'], np.float32); f = np.array(q['f']); p, z, sh, uv, up = v[:, :3], v[:, 3].astype(int), v[:, 4], v[:, 5:7], v[:, 7]; c = np.array([q['col'].get(str(i), [.5] * 3) for i in range(16)], np.float32)[z]; on = uv.sum(1) > 0; m = np.isin(z, (1, 2, 3, 4, 5, 6, 9, 10)) & on; t = seen(PIC['clothes'], uv[:, 0], uv[:, 1])[:, :3] ** 2 * 1.6; two = np.where((z == 10)[:, None], q['col']['11'], q['col']['5']); c = np.where(m[:, None], c * t[:, :1] + two * t[:, 1:2] + np.array([.72, .71, .67]) * t[:, 2:3], c); c = np.where(((z < 10) & ~m & (z != 0) & (z != 7))[:, None], c * (.25 + 1.5 * sh[:, None]), c)
+    face = q['girl'] * 2 + q['dark']; M = np.array([[.62, .37, .27], [.17, .075, .038], [.62, .37, .27], [.20, .092, .052]][face]); l = seen(PIC['faces'], (face + np.clip(uv[:, 0], .002, .998)) / 4, np.clip(uv[:, 1], .002, .998))[:, :3] ** 2; g = np.clip((l.mean(1) / M.mean())[:, None] * .45 + l / M * .55, .12, 1.7); c = np.where(((z == 0) & on)[:, None], c * g * (.4 + .6 * g), c)
+    if q['shorts']: c = np.where(((z == 2) & (up < q['shorts']))[:, None], np.array(q['bare']) * (.8 + .3 * sh[:, None]), c)
+    if q['pose'] == 'lie': p = np.stack([p[:, 0], .87 - p[:, 2], p[:, 1] + .13], 1)
+    a = math.pi - k / n * math.tau; p = np.stack([p[:, 0] * math.cos(a) + p[:, 1] * math.sin(a), -p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a), p[:, 2]], 1); L = Leaves(); L.v = p.tolist(); L.f = f.tolist(); L.corner = c[f].reshape(-1, 3); L.uv = np.stack([uv[:, 0], 1 - (q['cut'] + np.clip(uv[:, 1], .004, .996)) / 10], 1)[f].reshape(-1, 2); L.hair = (z[f] == 7).all(1); return L
+SIZE = {'folk': (8, 100, 208, .95, 1.95), 'walk': (8, 112, 208, 1.10, 1.95), 'sit': (6, 136, 140, 1.36, 1.40), 'lie': (4, 208, 84, 2.08, .84)} # sides, size of the picture, metres
+PLANTS = [('palm_tall', tall, 3, 240, 800, 1), ('palm_royal', royal, 3, 420, 736, 1), ('palm_coco', coco, 3, 500, 600, 1), ('palm_low', low, 2, 240, 164, 0), ('bush_a', bush, 2, 196, 124, 0), ('bush_b', lambda r: bush(r, (.62, .06, .22)), 2, 196, 124, 0), ('bush_c', lambda r: bush(r, (.75, .33, .04)), 2, 196, 124, 0), ('hedge', hedge, 2, 256, 116, 0), ('agave', spikes, 2, 160, 88, 0)] # name, how it is made, pictures, size of each; 1 = a tree, 2 = somebody
+PLANTS += [(k, None, *SIZE[k.split('_')[0]][:3], 2) for k in sorted(FOLK, key=lambda k: (-SIZE[k.split('_')[0]][2], k))]
 
 def shoot(L, wide, high, w, h):
     bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.samples = 48; S.cycles.use_denoising = False; S.cycles.max_bounces = 3; S.render.resolution_x, S.render.resolution_y = w, h; S.render.film_transparent = True; S.view_settings.view_transform = 'Raw'; S.render.image_settings.file_format = 'OPEN_EXR'; S.render.image_settings.color_mode = 'RGBA'; S.render.threads_mode = 'FIXED'; S.render.threads = int(next((a[8:] for a in sys.argv if a.startswith('threads=')), 4))
-    me = bpy.data.meshes.new('p'); me.from_pydata(L.v, [], L.f); at = me.color_attributes.new('c', 'FLOAT_COLOR', 'CORNER'); at.data.foreach_set('color', np.repeat(np.c_[np.array(L.c), np.ones(len(L.c))].astype(np.float32), 4, 0).ravel()); me.update(); o = bpy.data.objects.new('p', me); S.collection.objects.link(o); m = bpy.data.materials.new('m'); m.use_nodes = True; me.materials.append(m); t = m.node_tree; end = t.nodes['Material Output'].inputs['Surface']
+    me = bpy.data.meshes.new('p'); me.from_pydata(L.v, [], L.f); at = me.color_attributes.new('c', 'FLOAT_COLOR', 'CORNER'); cc = getattr(L, 'corner', None); cc = np.repeat(np.array(L.c), 4, 0) if cc is None else cc; at.data.foreach_set('color', np.c_[cc, np.ones(len(cc))].astype(np.float32).ravel()); hair = getattr(L, 'hair', None)
+    if hair is not None: me.uv_layers.new(name='u').data.foreach_set('uv', L.uv.astype(np.float32).ravel()); me.shade_smooth()
+    me.update(); o = bpy.data.objects.new('p', me); S.collection.objects.link(o); m = bpy.data.materials.new('m'); m.use_nodes = True; me.materials.append(m); t = m.node_tree; end = t.nodes['Material Output'].inputs['Surface']; ends = [(t, end, None)]
+    if hair is not None: # strands are pictures on small surfaces: where there is no hair one looks through
+        m2 = bpy.data.materials.new('h'); m2.use_nodes = True; me.materials.append(m2); me.polygons.foreach_set('material_index', hair.astype(np.int32)); t2 = m2.node_tree; im = t2.nodes.new('ShaderNodeTexImage'); im.image = bpy.data.images.load(str(OUT / 'hair.webp')); im.image.colorspace_settings.name = 'Non-Color'; cut = t2.nodes.new('ShaderNodeMath'); cut.operation = 'GREATER_THAN'; cut.inputs[1].default_value = .34; t2.links.new(im.outputs['Alpha'], cut.inputs[0]); gap = t2.nodes.new('ShaderNodeBsdfTransparent'); pick = t2.nodes.new('ShaderNodeMixShader'); t2.links.new(cut.outputs[0], pick.inputs[0]); t2.links.new(gap.outputs[0], pick.inputs[1]); t2.links.new(pick.outputs[0], t2.nodes['Material Output'].inputs['Surface']); ends.append((t2, pick.inputs[2], im))
+    me.update()
     c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; q = bpy.data.objects.new('c', c); q.location = (0, -40, high / 2); q.rotation_euler = (math.pi / 2, 0, 0); S.collection.objects.link(q); S.camera = q; k = (wide / w) / (high / h); S.render.pixel_aspect_x, S.render.pixel_aspect_y = (k, 1) if k > 1 else (1, 1 / k); c.ortho_scale = max(wide, high)
     wd = bpy.data.worlds.new('w'); S.world = wd; wd.use_nodes = True; bg = wd.node_tree.nodes['Background']; f = str(OUT / '_plant')
     def shot(): S.render.filepath = f + '.exr'; bpy.ops.render.render(write_still=True); im = bpy.data.images.load(f + '.exr'); a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(h, w, 4)[::-1].copy()
-    va = t.nodes.new('ShaderNodeVertexColor'); va.layer_name = 'c'; em = t.nodes.new('ShaderNodeEmission'); t.links.new(va.outputs[0], em.inputs[0]); t.links.new(em.outputs[0], end); bg.inputs['Color'].default_value = (1, 1, 1, 1); bg.inputs['Strength'].default_value = 0; own = shot()
-    di = t.nodes.new('ShaderNodeBsdfDiffuse'); di.inputs[0].default_value = (.8, .8, .8, 1); tr = t.nodes.new('ShaderNodeBsdfTranslucent'); tr.inputs[0].default_value = (.8, .8, .8, 1); mx = t.nodes.new('ShaderNodeMixShader'); mx.inputs[0].default_value = .3; t.links.new(di.outputs[0], mx.inputs[1]); t.links.new(tr.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], end); n = wd.node_tree; g = n.nodes.new('ShaderNodeNewGeometry'); x = n.nodes.new('ShaderNodeSeparateXYZ'); r = n.nodes.new('ShaderNodeMapRange'); r.inputs['From Min'].default_value = .1; r.inputs['From Max'].default_value = -.1; r.inputs['To Min'].default_value = .12; r.inputs['To Max'].default_value = 1.; n.links.new(g.outputs['Incoming'], x.inputs[0]); n.links.new(x.outputs['Z'], r.inputs['Value']); n.links.new(r.outputs[0], bg.inputs['Strength']); above = shot()[..., :3].mean(2) / .8
+    for t, end, im in ends:
+        va = t.nodes.new('ShaderNodeVertexColor'); va.layer_name = 'c'; em = t.nodes.new('ShaderNodeEmission'); t.links.new(em.outputs[0], end)
+        if im: sp = t.nodes.new('ShaderNodeSeparateColor'); gr = t.nodes.new('ShaderNodeMath'); gr.operation = 'MULTIPLY_ADD'; gr.inputs[1].default_value = 1.5; gr.inputs[2].default_value = .35; sc = t.nodes.new('ShaderNodeVectorMath'); sc.operation = 'SCALE'; t.links.new(im.outputs['Color'], sp.inputs[0]); t.links.new(sp.outputs[1], gr.inputs[0]); t.links.new(va.outputs[0], sc.inputs[0]); t.links.new(gr.outputs[0], sc.inputs['Scale']); t.links.new(sc.outputs[0], em.inputs[0])
+        else: t.links.new(va.outputs[0], em.inputs[0])
+    bg.inputs['Color'].default_value = (1, 1, 1, 1); bg.inputs['Strength'].default_value = 0; own = shot()
+    for t, end, im in ends: di = t.nodes.new('ShaderNodeBsdfDiffuse'); di.inputs[0].default_value = (.8, .8, .8, 1); tr = t.nodes.new('ShaderNodeBsdfTranslucent'); tr.inputs[0].default_value = (.8, .8, .8, 1); mx = t.nodes.new('ShaderNodeMixShader'); mx.inputs[0].default_value = .3 if hair is None else .3 if im else 0; t.links.new(di.outputs[0], mx.inputs[1]); t.links.new(tr.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], end)
+    n = wd.node_tree; g = n.nodes.new('ShaderNodeNewGeometry'); x = n.nodes.new('ShaderNodeSeparateXYZ'); r = n.nodes.new('ShaderNodeMapRange'); r.inputs['From Min'].default_value = .1; r.inputs['From Max'].default_value = -.1; r.inputs['To Min'].default_value = .12; r.inputs['To Max'].default_value = 1.; n.links.new(g.outputs['Incoming'], x.inputs[0]); n.links.new(x.outputs['Z'], r.inputs['Value']); n.links.new(r.outputs[0], bg.inputs['Strength']); above = shot()[..., :3].mean(2) / .8
     [n.links.remove(l) for l in list(n.links) if l.to_socket.name == 'Strength']; bg.inputs['Strength'].default_value = .12; s = bpy.data.lights.new('s', 'SUN'); s.energy = 3.0; s.angle = .2; so = bpy.data.objects.new('s', s); so.rotation_euler = (math.pi / 2 - .12, 0, .1); S.collection.objects.link(so); front = shot()[..., :3].mean(2) / .8
     return own, above, front
 
 a = np.zeros((H, W, 4), np.float32); light = np.zeros((H // 2, W // 2 * 3), np.float32); kinds = {}; x = y = row = 0
 for name, make, views, w, h, tree in PLANTS:
     if ONLY and name not in ONLY: continue
-    k = kinds[name] = {'wide': 0, 'high': 0, 'low': 0, 'tree': 1 if tree else 0, 'leaf': 'none', 'at': []}
+    k = kinds[name] = {'wide': 0, 'high': 0, 'low': 0, 'tree': tree, 'leaf': 'none', 'at': []}
     for i in range(views):
-        L, wide, high = make(random.Random(f'{name}{i}')); own, above, front = shoot(L, wide, high, w, h)
+        hold = KEEP / f'{name}-{i}-{w}x{h}.npz' if KEEP else None
+        if hold and hold.exists(): q = np.load(hold); own, above, front, wide, high = q['own'], q['above'], q['front'], float(q['wide']), float(q['high'])
+        else:
+            if make: L, wide, high = make(random.Random(f'{name}{i}'))
+            else: L = person(name, i, views); wide, high = SIZE[name.split('_')[0]][3:]
+            own, above, front = shoot(L, wide, high, w, h)
+            if hold: np.savez_compressed(hold, own=own, above=above, front=front, wide=wide, high=high)
         if x + w > W: x, y, row = 0, y + row, 0
         al = own[..., 3]; assert y + h <= H, 'the sheet is full'; rgb = own[..., :3] / np.maximum(al, 1e-4)[..., None]; a[y:y + h, x:x + w, :3] = np.clip(rgb / .7, 0, 1) ** (1 / 2.2); a[y:y + h, x:x + w, 3] = al
         for c, v in enumerate((above, front, np.zeros_like(above))): v = np.sqrt(np.clip(v / np.maximum(al, 1e-4), 0, 1)) * (al > .03); light[y // 2:(y + h) // 2, x // 2 + c * W // 2:(x + w) // 2 + c * W // 2] = v.reshape(h // 2, 2, w // 2, 2).max((1, 3))

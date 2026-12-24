@@ -78,11 +78,18 @@ static void blurAbove(int wide, int rows) {
   nearW = (wide + 7) >> 3; nearH = rows / 8 + 1; { const u32 m = (u32)(nearW * nearH) * 4 + 64; if (m > nearRoom) { give(nearUp); nearUp = take(m); nearRoom = m; } } for (int j = 0; j < nearH; j++) for (int i = 0; i < nearW; i++) { f4 m = S(0); for (int y = j * 8 + 1; y < j * 8 + 8 && y < H; y += 2) for (int x = i * 8; x < i * 8 + 8 && x < wide; x += 4) { const f4 z = ld(ZB + y * ST + x); m = vmax(m, sel(z < 1e8f, z, S(0))); } const float b = fmax1(fmax1(m[0], m[1]), fmax1(m[2], m[3])), up = j ? nearUp[(j - 1) * nearW + i] : 0; nearUp[j * nearW + i] = fmax1(b, up); }
 }
 INL f4 blurred(float fx, float fy) { fx = clampf(fx, 0, GW - 1.001f); fy = clampf(fy, 0, smallH - 1.001f); const int i = (int)fx, j = (int)fy; const float a = fx - i, b = fy - j; const f4 *p = small_ + j * GW + i, *q = p + (j + 1 < smallH ? GW : 0); const int o = i + 1 < GW; const f4 u = p[0] + (p[o] - p[0]) * a, v = q[0] + (q[o] - q[0]) * a; return u + (v - u) * b; }
+/** What is very bright glows in every lens: the brightest squares of the last picture, blurred three times as wide each time, are laid over this one. Only for what is brighter than the film can show. */
+static f4 veil[GW * GH]; static int veiled;
+static void veils(void) {
+  static f4 a[GW * GH], t[GW * GH]; const f4 kk = S(2.8284271f / 1023.f); veiled = 0; for (int k = 0; k < GW * GH; k++) { const u32 p = whole[k]; f4 q = (f4){ p & 1023, (p >> 10) & 1023, (p >> 20) & 1023, 0 } * kk; q *= q; const float l = (q[0] + q[1] + q[2]) * (1.f / 3.f) * F.exposure, w = p >> 31 ? smooth1(.75f, 3.2f, l) : 0; a[k] = q * w; veil[k] = S(0); if (w > 0) veiled = 1; } if (!veiled) return;
+  static const float MUCH[4] = { .10f, .09f, .07f, .05f }; for (int go = 0, d = 1; go < 4; go++, d *= 2) { for (int j = 0; j < GH; j++) { const f4 *p = a + j * GW; for (int i = 0; i < GW; i++) t[j * GW + i] = (p[imax(i - d, 0)] + p[i] * 2.f + p[imin(i + d, GW - 1)]) * .25f; } for (int j = 0; j < GH; j++) { const f4 *p = t + imax(j - d, 0) * GW, *q = t + j * GW, *r = t + imin(j + d, GH - 1) * GW; for (int i = 0; i < GW; i++) { a[j * GW + i] = (p[i] + q[i] * 2.f + r[i]) * .25f; veil[j * GW + i] += a[j * GW + i] * MUCH[go]; } } }
+}
 /** The wet road shows the picture itself once more, upside down: the ray that comes back from it is followed for some metres, and what stands there in the picture is what it meets. A film of water lies on rough stones and shows a wide blur of it, a puddle shows the trunks themselves. From below upwards, because it looks up at rows that must not be finished yet. */
 static void finish(void) {
   if (!cube) return;
   const f4 k = S(2.8284271f / 1023.f), sE = S(root1(F.exposure)); const int wide = X1 - X0; const float far_ = 26.f, gx = GW / (float)W, gy = GH / (float)H, st = KY * .10f * gy; blurAbove(wide, (int)(CY + F.D[2] / fmax1(F.U[2], .2f) * KY + abs1(F.R[2]) * W * .5f) + 12);
-  for (int y = H - 1; y >= 0; y--) {
+  veils(); static f4 glow_[GW + 1];
+  for (int y = H - 1; y >= 0; y--) { if (veiled) { const float fy = clampf((y + .5f) * gy - .5f, 0, GH - 1.001f); const int j = (int)fy; const float t = fy - j; const f4 *p = veil + j * GW; for (int i = 0; i < GW; i++) glow_[i] = p[i] + (p[i + GW] - p[i]) * t; glow_[GW] = glow_[GW - 1]; }
     u32 *c = FB + y * ST; const float *zb = ZB + y * ST; const float *gn = GRAIN[(y + grainAt * 13) & 63]; const float uy = (CY - (y + .5f)) * IKY, bx = uy * F.U[0] + F.D[0], by = uy * F.U[1] + F.D[1], bz = uy * F.U[2] + F.D[2];
     for (int x = 0; x < wide; x += 4) {
       if (all(ld(zb + x) > 1e8f)) { sti(c + x, I(0)); sti(MB + y * ST + x, I(0)); continue; } const i4 p = ldi(c + x); f4 r = CV(p & 1023) * k, g = CV((p >> 10) & 1023) * k, b = CV((p >> 20) & 1023) * k; const i4 mark = p < 0;
@@ -97,6 +104,7 @@ static void finish(void) {
             f4 R = r * r, G_ = g * g, B = b * b; { const float fx = px * gx - .5f, fy = py * gy - .5f; const f4 m = (blurred(fx, fy) + blurred(fx, fy - st) + blurred(fx, fy - st * 2.6f)) * (1.f / 3.f); R += film * m[0]; G_ += film * m[1]; B += film * m[2]; if ((px < X0 || px > X1) && any(pool > .01f)) { const f4 o = blurred(fx, fy), f = pool * fp; R += f * o[0]; G_ += f * o[1]; B += f * o[2]; pool = S(0); } }
             if (any(pool > .01f)) { const int sx = imin(imax((int)(px - (x + X0 + 2.f)) + x, 0), wide - 4), top = topOf[imin((sx + 2) >> 2, 2047)], s0 = imin(imax((int)py, top), y - 1); const i4 a0 = ldi(FB + s0 * ST + sx); const f4 u = CV(a0 & 1023) * k, v = CV((a0 >> 10) & 1023) * k, t = CV((a0 >> 20) & 1023) * k, f = pool * fp; R += f * u * u; G_ += f * v * v; B += f * t * t; }
             r = root(R); g = root(G_); b = root(B); } } }
+      if (veiled) { const float fx = clampf((x + X0 + 2.f) * gx - .5f, 0, GW - 1.001f); const int i = (int)fx; const f4 v = glow_[i] + (glow_[i + 1] - glow_[i]) * (fx - i); if (v[0] + v[1] + v[2] > .0015f) { r = root(r * r + v[0]); g = root(g * g + v[1]); b = root(b * b + v[2]); } }
       const i4 o = develop(r * sE, g * sE, b * sE, ld(gn + ((x + X0 + grainAt * 7) & 63)));
       sti(c + x, o); sti(MB + y * ST + x, ldi(MB + y * ST + x) & ((p << 1) >> 31)); /* where the mark is missing something else came to lie over it */ } }
 }

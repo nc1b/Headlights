@@ -61,7 +61,7 @@ export class CarView {
   constructor(gfx, pack, pictures, varg) {
     this.real = varg ? new RealCar(gfx, varg) : null;
     const gl = gfx.gl; this.gfx = gfx; this.pictures = pictures; this.cars = pack.meta.cars; this.rims = pack.meta.rims; this.mats = pack.meta.mats; const vb = gfx.buffer(pack.vb), ib = gfx.buffer(pack.ib, true); this.vao = gfx.array([[0, 3, gl.SHORT, true, 12, 0, vb], [1, 2, gl.UNSIGNED_BYTE, false, 12, 6, vb], [2, 4, gl.BYTE, true, 12, 8, vb]], ib);
-    this.quad = gfx.array([[0, 2, gl.FLOAT, false, 0, 0, gfx.buffer(Float32Array.from([-1, -1, 1, -1, 1, 1, -1, 1]))]], gfx.buffer(Uint32Array.from([0, 1, 2, 0, 2, 3]), true)); this.tyres = new Map(); this.list = []; this.skins = new Set(); this.gold = new Map(); this.m = M.make(); this.w = M.make(); this.a = new Float32Array(80); this.b = new Float32Array(80); this.flares = [];
+    this.quad = gfx.array([[0, 2, gl.FLOAT, false, 0, 0, gfx.buffer(Float32Array.from([-1, -1, 1, -1, 1, 1, -1, 1]))]], gfx.buffer(Uint32Array.from([0, 1, 2, 0, 2, 3]), true)); this.tyres = new Map(); this.list = []; /* small dark patches below somebody's feet: [x, y, z, radius] */ this.patches = []; this.skins = new Set(); this.gold = new Map(); this.m = M.make(); this.w = M.make(); this.a = new Float32Array(80); this.b = new Float32Array(80); this.flares = [];
   }
   compile(defs) { const g = this.gfx; this.real?.compile(defs, ENV); this.pCar = g.program('car', CAR_VS, CAR_FS, defs); this.pCast = g.program('car shadow', CAST_VS, SHADE_FS, defs); this.pBlot = g.program('car patch', BLOT_VS, BLOT_FS, defs); this.pFlare = g.program('flare', FLARE_VS, FLARE_FS, defs); }
   /** A car as somebody made it: its sheet of paint is drawn once. look: see game/looks.js */
@@ -73,7 +73,7 @@ export class CarView {
   tyre(w, k, seg = 36) { const key = `${w.r},${w.w},${k},${seg}`; let t = this.tyres.get(key); if (!t) this.tyres.set(key, t = tyre(this.gfx, w.w / 2, w.r, w.r * k, seg)); return t; }
   /** What stands or drives in the next picture: { skin, m (world matrix), wheels: [{ steer, spin, up }], lights: { head, tail, brake, left, right, back, extra }, dirt, seen } */
   add(c) { this.list.push(c); }
-  clear() { this.list.length = 0; }
+  clear() { this.list.length = this.patches.length = 0; }
 
   colours(at, c) { // materials by number, as in tools/cars/build.py
     const gl = this.gfx.gl, L = c.skin.look, a = this.a, b = this.b, set = (i, rgb, rough, metal = 0, coat = 0, glow_ = 0, sheet = 0) => { a[i * 4] = rgb[0]; a[i * 4 + 1] = rgb[1]; a[i * 4 + 2] = rgb[2]; a[i * 4 + 3] = rough; b[i * 4] = metal; b[i * 4 + 1] = coat; b[i * 4 + 2] = glow_; b[i * 4 + 3] = sheet; }, l = c.lights ?? {}, F = FINISHES[L.finish] ?? FINISHES.Gloss, paint = css(L.colours.a), hc = css(L.lampColour ?? '#ffe9c4'), head = l.head ?? 0, blink = l.blink ? 1 : 0;
@@ -102,7 +102,8 @@ export class CarView {
   sort(F, see, steps) { const near = []; for (const c of this.list) { const d = V.dist([c.m[12], c.m[13], c.m[14]], F.eye); c.lod = c.best || d < (c.skin.real && this.gfx.own ? Math.min(4.4, steps[0]) : steps[0]) ? 0 : d < steps[1] ? 1 : 2; c.dist = d; if (d < see * 1.3 && F.sees(c.m[12] - F.eye[0], c.m[13] - F.eye[1], c.m[14] - F.eye[2] + .8, c.skin.car.box[1] + 1)) near.push(c); } near.sort((a, b) => a.dist - b.dist); return near; }
   solid(F, scene) { if (!this.list.length) return; const g = this.gfx; this.now = this.sort(F, scene.see, scene.T.cars ?? (scene.lite ? [3, 16] : [13, 42])); g.bind('uEnv', scene.env.tex); g.bind('uNoise', this.pictures.noise); for (const c of this.now) if (!c.hidden) this.body(c, F, false); }
   glass(F, scene) {
-    if (!this.list.length) return; const g = this.gfx, gl = g.gl, p = g.use(this.pBlot); g.state(0, 'mix', false); gl.bindVertexArray(this.quad); for (const c of this.now) if (!c.flying) { const b = c.skin.car.box; gl.uniformMatrix4fv(p.uModel, false, this.place(c, F)); gl.uniform4f(p.uSize, b[2], (b[1] - b[0]) / 2, 1, (b[0] + b[1]) / 2); g.draw(0, 6); }
+    if (!this.list.length && !this.patches.length) return; const g = this.gfx, gl = g.gl, p = g.use(this.pBlot); g.state(0, 'mix', false); gl.bindVertexArray(this.quad); for (const c of this.now) if (!c.flying) { const b = c.skin.car.box; gl.uniformMatrix4fv(p.uModel, false, this.place(c, F)); gl.uniform4f(p.uSize, b[2], (b[1] - b[0]) / 2, 1, (b[0] + b[1]) / 2); g.draw(0, 6); }
+    if (this.patches.length) { const m = this.m; m.fill(0); m[0] = m[5] = m[10] = m[15] = 1; for (const [x, y, z, r] of this.patches) { const X = x - F.eye[0], Y = y - F.eye[1], Z = z - F.eye[2]; if (!F.sees(X, Y, Z, 1)) continue; m[12] = X; m[13] = Y; m[14] = Z; gl.uniformMatrix4fv(p.uModel, false, m); gl.uniform4f(p.uSize, r, r * .8, .62, 0); g.draw(0, 6); } } if (!this.list.length) return;
     g.bind('uEnv', scene.env.tex); g.bind('uNoise', this.pictures.noise); for (const c of [...this.now].reverse()) if (!c.hidden) this.body(c, F, true);
   }
   /** Lamps that shine at the eye. */
