@@ -4,8 +4,10 @@ import { Core } from './core.js';
 const VECTORS = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]); // the smallest program that adds four numbers at once: does this computer know how?
 /** Does this browser have the vector unit? */
 export function quick() { try { return WebAssembly.validate(VECTORS); } catch { return false; } }
-/** Bytes that come back for so many columns: the picture, and behind it a very small one of the same. */
-const room = (w, h) => (w * h + (w >> 3) * ((h >> 3) + 1)) * 4;
+/** The whole window in so many squares, see native/sky.h. */
+export const GW = 80, GH = 45;
+/** Bytes that come back: our piece of the picture, behind it the squares, and how many points there were to draw. */
+const room = (v) => ((v[3] - v[2]) * (v[5] - v[4]) + GW * GH + 1) * 4;
 const after = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);
 
 export class Crew {
@@ -20,10 +22,10 @@ export class Crew {
   hire(url, wasm) { return new Promise((ok) => { let w; try { w = new Worker(url); } catch { ok(null); return; } w.onerror = () => { w.terminate(); ok(null); }; w.onmessage = ({ data: m }) => { if (m.ready) ok(w); else { w.terminate(); ok(null); } }; w.postMessage({ wasm }); }); }
   get count() { return this.workers.length || 1; }
   fail(why) { if (!this.dead) { this.dead = true; this.why = why; this.onfail?.(why); } }
-  /** The same list for everybody; at `spots` [from, to] each finds its own columns. */
-  send(list, bytes_, n, height, spots, cuts, backs) {
-    if (this.core) { const w = new Uint32Array(list); if (spots) { w[spots] = cuts[0]; w[spots + 1] = cuts[1]; } const t = performance.now(); try { const px = this.core.run(list, bytes_, spots ? room(cuts[1] - cuts[0], height) : 0, backs?.[0]); if (px) this.onstrip?.(0, n, px, performance.now() - t); } catch (e) { this.fail(String(e?.message ?? e)); } return; }
-    this.workers.forEach((w, i) => { const copy = list.slice(0, bytes_); let size = 0; if (spots) { const u = new Uint32Array(copy); u[spots] = cuts[i]; u[spots + 1] = cuts[i + 1]; size = room(cuts[i + 1] - cuts[i], height); } const back = backs?.[i], move = [copy]; if (back) move.push(back); w.postMessage({ list: copy, bytes: bytes_, n, size, back }, move); });
+  /** The same list for everybody; at `spot` each finds its own piece of the picture: views, see SoftGfx.plan(). */
+  send(list, bytes_, n, spot, views, backs) {
+    if (this.core) { if (views) new Uint32Array(list).set(views[0], spot); const t = performance.now(); try { const px = this.core.run(list, bytes_, views ? room(views[0]) : 0, backs?.[0]); if (px) this.onstrip?.(0, n, px, performance.now() - t); } catch (e) { this.fail(String(e?.message ?? e)); } return; }
+    this.workers.forEach((w, i) => { const copy = list.slice(0, bytes_); let size = 0; if (views) { new Uint32Array(copy).set(views[i], spot); size = room(views[i]); } const back = backs?.[i], move = [copy]; if (back) move.push(back); w.postMessage({ list: copy, bytes: bytes_, n, size, back }, move); });
   }
   wipe() { this.dead = false; if (this.core) this.core.wipe(); else for (const w of this.workers) w.postMessage({ wipe: true }); }
   stop() { for (const w of this.workers) w.terminate(); this.workers = []; this.core = null; }

@@ -3,6 +3,7 @@ import { V, clamp, ease, wrap, mix } from '../core/math.js';
 import { Car } from '../car/chassis.js';
 import { Hands } from '../car/hands.js';
 import { DT, driveOf } from '../car/tune.js';
+import { UTurn } from '../car/turn.js';
 import { sit } from '../gl/bones.js';
 import { css } from '../gl/cars.js';
 const OPEN = new Set(['Low Tide']); // no roof to fit under
@@ -35,14 +36,17 @@ export class Ride {
 /** Our own car: 480 steps a second, whatever the picture does. */
 export class Mine extends Ride {
   constructor(scene, ground, look, person, near, rules) { super(scene, look, person); this.ground = ground; this.near = near; this.rules = rules; const p = driveOf(look.car, this.skin.car, rules.tuning ? look.tune : {}); this.car = new Car(ground, p, near); this.hands = new Hands(this.car); this.over = 0; this.gearbox = 'auto'; this.help = .6; this.pilot = null; this.held = true; this.blinkT = 0; this.hurt = 0; this.dirtBy = 0; }
-  put(x, y, yaw, v = 0) { this.car.place(x, y, yaw, v); this.hands.reset(); this.idle(); this.pull(0); this.over = 0; }
+  put(x, y, yaw, v = 0) { this.turn = null; this.car.aidFront = this.car.aidRear = 1; this.car.place(x, y, yaw, v); this.hands.reset(); this.idle(); this.pull(0); this.over = 0; }
   /** Full manual waits in neutral with the engine running; in gear it would die at once. */
   idle() { if (this.gearbox === 'real' && !this.pilot) this.car.drive.reset(this.car.p.idle, 0); }
   pull(dt) { const c = this.car; c.matrix(this.m); this.vel = [c.vel[0], c.vel[1], c.vel[2]]; this.speed = c.speed; this.yaw = c.yaw; for (let i = 0; i < 4; i++) { const w = this.wheels[i]; w.spin = c.spin[i]; w.steer = c.steer[i]; w.up = c.heave[i]; } const st = c.steerNow / c.p.steerMax; this.wheelTurn += (Math.sign(st) * (1 - (1 - Math.min(1, Math.abs(st))) ** 2.2) * 1.9 - this.wheelTurn) * ease(dt, .05); this.lean += (clamp(c.acc[0] * -.022, -.3, .3) - this.lean) * ease(dt, .15); this.head += (clamp(st * .8, -.6, .6) - this.head) * ease(dt, .2); this.lever = Math.max(0, this.lever - dt); if (c.drive.shiftTime < .05) this.lever = .28; const L = this.lights; L.brake = c.inp?.brake > .08 ? 1 : 0; L.back = c.drive.gear < 0 ? 1 : 0; this.blinkT += dt; L.blink = (L.left || L.right) && this.blinkT % .8 < .42 ? 1 : 0; }
+  /** The quick way round. aim: see car/turn.js; then: once it is done. */
+  turnBack(aim, then) { this.turn = new UTurn(this.car, aim); this.then = then; }
+  turned() { const c = this.car; this.turn = this.helper = null; c.drive.reset(c.p.idle * 1.8, this.gearbox === 'real' && !this.pilot ? 0 : 1); this.hands.reset(); this.then?.(); }
   /** inp: wishes from input.js, or null while a pilot drives. */
   update(dt, inp, frozen = false) {
     const c = this.car; this.over = Math.min(this.over + dt, .12); const m = { gearbox: this.gearbox === 'self' ? 'auto' : this.gearbox, help: this.help }; let n = Math.floor(this.over / DT); this.over -= n * DT; if (dt > .045) n = Math.min(n, 44);
-    for (; n > 0; n--) { const want = this.pilot ? this.pilot.step() : this.hands.step(inp, m); if (frozen) { want.brake = 1; want.handbrake = 1; want.throttle = Math.min(want.throttle, .8); if (this.gearbox !== 'real') want.clutch = 1; } if (this.hurt > .5 && !this.pilot) want.steer += Math.sin(c.t * 2.3) * .02 * this.hurt; c.step(want); } this.pull(dt);
+    for (; n > 0; n--) { let want = this.pilot ? this.pilot.step() : this.hands.step(inp, m); if (this.turn) { if (this.helper && this.turn.wide === null && Math.abs(inp?.steer ?? 0) < .05) want = this.helper.step(); /* nobody steers: it stays on the road */ want = this.turn.step(want); if (this.turn.done) this.turned(); } if (frozen) { want.brake = 1; want.handbrake = 1; want.throttle = Math.min(want.throttle, .8); if (this.gearbox !== 'real') want.clutch = 1; } if (this.hurt > .5 && !this.pilot) want.steer += Math.sin(c.t * 2.3) * .02 * this.hurt; c.step(want); } this.pull(dt);
     const g = this.ground.land, sp = Math.abs(c.speed), dirty = Math.max(c.dirt[2], c.soft[2] * 1.4) * (g.snow ? 0 : 1); this.dirt = clamp(this.dirt + dt * (dirty * sp * .0016 - (this.ground.world.wet > .8 && dirty < .3 ? .004 : 0)), 0, .95);
   }
 }

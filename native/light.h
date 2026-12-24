@@ -7,7 +7,10 @@ static struct {
   int n, pair; Lamp l[LAMPS], both; // pair: the first of the two headlights of our car; both: the two as one, for whatever is farther away
 } F;
 #define FAR_LAMPS 14.f
-static int W, H, X0, X1, ST; // the whole picture; the columns that are ours; pixels from one row to the next
+static int W, H, X0, X1, ST; // how wide the whole picture is; how many rows are ours; the columns that are ours; pixels from one row to the next
+static int HF, Y0; // how high the whole picture is, and the first row of ours. CY counts from there
+/** Points are spent where one looks: some threads draw a round piece of the picture finer, the others what lies around it. In shares of the picture: middle, half width, half height; from `soft` of the way to its edge on it fades out. part: 0 = no lens, 1 = we draw what lies around it, 2 = we draw the lens */
+static struct { float x, y, a, b, soft; int part; } Lens;
 static u8 *WB; // how much a wet place mirrors: up to 178 a film of water, 255 a puddle; only where FB carries the mark (its highest bit)
 static u32 *FB; static float *ZB; // [y * ST + x - X0]; depth is 1 / distance, 0 = nothing there
 static float KX, KY, CX, CY, IKX, IKY;
@@ -20,7 +23,7 @@ static void readFrame(const float *d) {
   for (int i = 0; i < F.n; i++) { Lamp *l = &F.l[i]; const float *p = d + 64 + i * 4, *f = d + 88 + i * 4, *r = d + 112 + i * 4, *c = d + 136 + i * 4; l->x = p[0]; l->y = p[1]; l->z = p[2]; l->ir2 = p[3]; l->fx = f[0]; l->fy = f[1]; l->fz = f[2]; l->bulb = f[3] > .5f; l->rx = r[0]; l->ry = r[1]; l->rz = r[2]; l->high = r[3]; l->r = c[0]; l->g = c[1]; l->b = c[2]; l->own = c[3] > .5f; l->ux = l->ry * l->fz - l->rz * l->fy; l->uy = l->rz * l->fx - l->rx * l->fz; l->uz = l->rx * l->fy - l->ry * l->fx; l->reach = p[3] > 0 ? 1.f / root1(p[3]) : 1e6f; }
   F.pair = -1; for (int i = 0; i + 1 < F.n; i++) { const Lamp *a = &F.l[i], *b = &F.l[i + 1]; if (!a->own || !b->own || a->bulb || b->bulb || a->high != b->high || abs1(a->fx - b->fx) + abs1(a->fy - b->fy) + abs1(a->fz - b->fz) > .01f) continue; F.pair = i; F.both = *a; F.both.x = (a->x + b->x) * .5f; F.both.y = (a->y + b->y) * .5f; F.both.z = (a->z + b->z) * .5f; F.both.r += b->r; F.both.g += b->g; F.both.b += b->b; break; }
 }
-static void aim(int w, int h) { W = w; H = h; KX = w * .5f / F.th; KY = h * .5f / F.tv; CX = w * .5f; CY = h * .5f; IKX = 1.f / KX; IKY = 1.f / KY; }
+static void aim(int w, int h) { W = w; H = HF = h; Y0 = 0; KX = w * .5f / F.th; KY = h * .5f / F.tv; CX = w * .5f; CY = h * .5f; IKX = 1.f / KX; IKY = 1.f / KY; }
 
 /** How bright a car lamp is in a direction: sideways and upwards, as tangents. */
 INL f4 beam4(f4 ax, f4 ay, float high) {

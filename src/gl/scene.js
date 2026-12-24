@@ -25,6 +25,8 @@ export const TIERS = [
 /** What is different for our own engine: every pixel and every leaf costs time that the game itself needs too. steps: distances at which trees change; cars: at which cars do. */
 const OWN = [{ small: 24, share: .55, see: .62, px: .42, steps: [0, 7, 22], cars: [6.2, 18], lamps: 5 }, { small: 40, share: .8, see: .75, px: .62, steps: [0, 11, 30], cars: [8, 24], lamps: 6 }, { small: 56, share: 1, see: .9, px: .95, steps: [8, 18, 40], cars: [12, 32], lamps: 6 }, { small: 72, share: 1, see: 1, px: 1.6, steps: [13, 28, 56], cars: [16, 42], lamps: 6 }].map((t) => ({ ...t, ground: 128, shadow: 0 }));
 
+/** More points than this our own engine never draws: sharper than that nobody sees it while driving. */
+const FULL = 1.1e6;
 export class Scene {
   /** crew: the threads of the engine in src/soft/ that draws without WebGL, or nothing. */
   constructor(canvas, packs, tier, crew = null) {
@@ -44,7 +46,7 @@ export class Scene {
   /** Another world. */
   open(ground, things) { this.ground = ground; this.things.open(things); this.world = ground.world; this.look = landOf(this.world); this.air = skyOf(this.world); this.land.open(ground); this.plants.open(ground, this.tier); const corn = this.look.corn; this.small = this.T.small * (corn ? 1.6 : 1); this.share = Math.min(1, this.T.share * (corn ? 2.4 : 1)); this.see = Math.min(this.air.see * this.T.see * (this.world.see ?? 1), 420); }
   /** Pixels of the canvas for its size on the page; returns true if it changed. */
-  fit() { const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2), w0 = Math.max(1, c.clientWidth), h0 = Math.max(1, c.clientHeight), k = Math.min(dpr, Math.sqrt(this.T.px * 1e6 / (w0 * h0))) * this.scale, w = this.gfx.own ? Math.max(160, Math.round(w0 * k / 8) * 8) : Math.max(160, Math.round(w0 * k)), h = Math.max(90, Math.round(h0 * k)); if (c.width === w && c.height === h) return false; c.width = w; c.height = h; return true; }
+  fit() { const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2), w0 = Math.max(1, c.clientWidth), h0 = Math.max(1, c.clientHeight), full = Math.min(dpr, Math.sqrt((this.gfx.own ? FULL : this.T.px * 1e6) / (w0 * h0))), k = full * this.scale, w = this.gfx.own ? Math.max(160, Math.round(w0 * k / 8) * 8) : Math.max(160, Math.round(w0 * k)), h = Math.max(90, Math.round(h0 * k)); this.full = w0 * h0 * full * full; /* points of a perfectly sharp picture */ if (c.width === w && c.height === h) return false; c.width = w; c.height = h; return true; }
 
   /** mirror: the place whose surroundings the paint shows, sides: how many of its six sides are taken anew. cam: eye, fwd, up, fov, near. lamps: [{ p, fwd, right, col, reach, high, bulb, shadow }]. flash: 0..1 lightning. */
   render(cam, lamps, time, dt, { flash = 0, bolt = null, move = [0, 0, 0], budget = 5, clear = 1, hush = 0, mirror = null, sides = 1, inside = false } = {}) {

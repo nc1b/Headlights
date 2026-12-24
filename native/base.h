@@ -52,6 +52,14 @@ INL float mix1(float a, float b, float t) { return a + (b - a) * t; }
 INL float smooth1(float a, float b, float x) { float t = clampf((x - a) / (b - a), 0, 1); return t * t * (3.f - 2.f * t); }
 INL float root1(float x) { return __builtin_sqrtf(x); }
 INL float abs1(float x) { return __builtin_fabsf(x); }
+typedef s16 h8 __attribute__((vector_size(16)));
+#ifdef __wasm_simd128__
+INL h8 lo8(h8 a, h8 b) { return (h8)wasm_i16x8_min((v128_t)a, (v128_t)b); }
+INL h8 hi8(h8 a, h8 b) { return (h8)wasm_i16x8_max((v128_t)a, (v128_t)b); }
+#else
+INL h8 lo8(h8 a, h8 b) { h8 m = a < b; return (a & m) | (b & ~m); }
+INL h8 hi8(h8 a, h8 b) { h8 m = a > b; return (a & m) | (b & ~m); }
+#endif
 INL float floor1(float x) { return __builtin_floorf(x); }
 INL int ceili(float x) { return (int)__builtin_ceilf(x); }
 INL int imin(int a, int b) { return a < b ? a : b; }

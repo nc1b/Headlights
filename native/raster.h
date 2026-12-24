@@ -63,5 +63,5 @@ INL void tri(TriFn f, const int N, int side, int a, int b, int c) {
 
 // ---- what can be seen from here at all: our columns as a wedge
 static struct { float x[4], y[4], z[4]; } wedge;
-static void wedgeSet(int x0, int x1) { float l = (x0 - CX) * IKX, r = (x1 - CX) * IKX, n; const float *p[4]; (void)p; float a[4][3]; for (int i = 0; i < 3; i++) { a[0][i] = F.R[i] - F.D[i] * l; a[1][i] = F.D[i] * r - F.R[i]; a[2][i] = F.D[i] * F.tv - F.U[i]; a[3][i] = F.U[i] + F.D[i] * F.tv; } for (int k = 0; k < 4; k++) { n = 1.f / root1(a[k][0] * a[k][0] + a[k][1] * a[k][1] + a[k][2] * a[k][2]); wedge.x[k] = a[k][0] * n; wedge.y[k] = a[k][1] * n; wedge.z[k] = a[k][2] * n; } }
+static void wedgeSet(int x0, int x1) { float l = (x0 - CX) * IKX, r = (x1 - CX) * IKX, above = CY * IKY, below = (H - CY) * IKY, n; const float *p[4]; (void)p; float a[4][3]; for (int i = 0; i < 3; i++) { a[0][i] = F.R[i] - F.D[i] * l; a[1][i] = F.D[i] * r - F.R[i]; a[2][i] = F.D[i] * above - F.U[i]; a[3][i] = F.U[i] + F.D[i] * below; } for (int k = 0; k < 4; k++) { n = 1.f / root1(a[k][0] * a[k][0] + a[k][1] * a[k][1] + a[k][2] * a[k][2]); wedge.x[k] = a[k][0] * n; wedge.y[k] = a[k][1] * n; wedge.z[k] = a[k][2] * n; } }
 INL int inWedge(float x, float y, float z, float r) { return !any(ld(wedge.x) * x + ld(wedge.y) * y + ld(wedge.z) * z < -r); }

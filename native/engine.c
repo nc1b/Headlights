@@ -14,7 +14,7 @@
 #include "things.h"
 #include "bits.h"
 
-enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_NONE, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET, OP_MASK, OP_HIDE, OP_FILM, OP_WHOLE };
+enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_NONE, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET, OP_MASK, OP_HIDE, OP_FILM, OP_WHOLE, OP_LENS, OP_CRISP };
 enum { NOTHING, GROUND, ROAD, WATER, PLANT, REAL, CARD, CAR, BLOT, FLARE, BODY, THING, BEAM, BITS, DROPS };
 #ifdef __wasm__
 #define CUT(w, x, i) (x)
@@ -22,15 +22,33 @@ enum { NOTHING, GROUND, ROAD, WATER, PLANT, REAL, CARD, CAR, BLOT, FLARE, BODY, 
 static int cuts_[2] = { -1, -1 }; // the test program may ask for other columns: =from,to
 #define CUT(w, x, i) ((w) > 64 && cuts_[i] >= 0 ? (u32)cuts_[i] : (x))
 #endif
-static u8 *orders; static u32 ordersRoom, viewRoom, tailRoom; static int ready;
+static u8 *orders; static u32 ordersRoom, viewRoom; static int ready;
 
 static void setup(void) {
   ready = 1; for (int i = 0; i < 256; i++) { float s = i / 255.f, l = s <= .04045f ? s / 12.92f : pow1((s + .055f) / 1.055f, 2.4f); toRoot[i] = (u8)(root1(l) * 255.f + .5f); }
   white1.w = white1.h = white1.n = white1.levels = 1; white1.layer = 1; white1.px = whitePx; rasterInit(); grainInit(); skyInit(); envInit(); layers = take(ROOM);
 }
-static void view(int w, int h, int x0, int x1) { aim(w, h); X0 = x0; X1 = x1; ST = x1 - x0; const u32 n = ST * h, tail = (ST / 8 + 2) * (h / 8 + 2); if (n > viewRoom || tail > tailRoom) { tailRoom = tail; give(FB); give(ZB); give(WB); FB = take(n * 4 + tail * 4 + 64); ZB = take(n * 4 + 64); WB = take(n + 64); viewRoom = n; } memset(ZB, 0, n * 4); memset(FB, 0, n * 4); memset(topOf, 0, sizeof topOf); mirrorOn = w > 64; nearCut = F.near; waterAt = -1e9f; wedgeSet(x0, x1); }
+/** w, h: the whole picture in our points. x0 .. x1, y0 .. y1: the part of it that we draw. */
+static void view(int w, int h, int x0, int x1, int y0, int y1, int part) {
+  aim(w, h); X0 = x0; X1 = x1; ST = x1 - x0; Y0 = y0; H = y1 - y0; CY -= y0; Lens.part = part; const u32 n = ST * H; if (n > viewRoom) { give(FB); give(ZB); give(WB); FB = take(n * 4 + TAIL * 4 + 64); ZB = take(n * 4 + 64); WB = take(n + 64); viewRoom = n; }
+  memset(ZB, 0, n * 4); memset(FB, 0, n * 4); memset(topOf, 0, sizeof topOf); mirrorOn = w > 64; nearCut = F.near; waterAt = -1e9f; wedgeSet(x0, x1);
+}
 static u8 *mask; static int maskW, maskH; // what the cockpit covers
-static void hide(void) { for (int i = 0; i < 2048; i++) topOf[i] = 0; if (!mask) return; for (int y = 0; y < H; y++) { const u8 *a = mask + y * maskH / H * maskW, *b = mask + ((y + 1) * maskH - 1) / H * maskW; float *z = ZB + y * ST; for (int x = X0; x < X1; x++) { int p = x * maskW / W, q = ((x + 1) * maskW - 1) / W; if (a[p] & a[q] & b[p] & b[q]) z[x - X0] = 1e9f; } } for (int x = X0; x < X1; x += 4) { int y = H * 9 / 20; while (y > 0 && ZB[(y - 1) * ST + x - X0] < 1e8f) y--; if (((x - X0) >> 2) < 2048) topOf[(x - X0) >> 2] = y; } }
+static int sharpen; // how much, see crisp()
+static u32 inSight; // how many points were left to draw
+/** Takes away what the cockpit covers, and what the others draw. */
+static void hide(void) {
+  for (int i = 0; i < 2048; i++) topOf[i] = 0; inSight = ST * H; if (!mask && !Lens.part) return; inSight = 0;
+  for (int y = 0; y < H; y++) {
+    float *z = ZB + y * ST; const int r = y + Y0; int from = 0, to = ST; // what is left of this row
+    if (Lens.part) { const float v = ((r + .5f) / HF - Lens.y) / Lens.b, more = Lens.part == 2 ? 0 : 2.f / (HF * Lens.b), e = Lens.part == 2 ? 1.f : Lens.soft, d = e * e - (abs1(v) + more) * (abs1(v) + more), half = d > 0 ? root1(d) * Lens.a * W : 0, mid = Lens.x * W - X0;
+      if (Lens.part == 2) { from = imin(imax((int)(mid - half), 0), ST); to = imin(imax((int)(mid + half) + 1, from), ST); for (int x = 0; x < from; x++) z[x] = 1e9f; for (int x = to; x < ST; x++) z[x] = 1e9f; }
+      else if (half > 3) { const int a = imax((int)(mid - half) + 3, 0), b = imin((int)(mid + half) - 2, ST); for (int x = a; x < b; x++) z[x] = 1e9f; } }
+    if (mask) { const u8 *a = mask + r * maskH / HF * maskW, *b = mask + ((r + 1) * maskH - 1) / HF * maskW; for (int x = from; x < to; x++) { int p = (x + X0) * maskW / W, q = ((x + X0 + 1) * maskW - 1) / W; if (a[p] & a[q] & b[p] & b[q]) z[x] = 1e9f; } }
+    int n = 0; for (int x = from; x < to; x++) n += z[x] < 1e8f; inSight += n;
+  }
+  const int mid = imin(imax((int)CY, 0), H); for (int x = 0; x < ST; x += 4) { int y = mid; while (y > 0 && ZB[(y - 1) * ST + x] < 1e8f) y--; if ((x >> 2) < 2048) topOf[x >> 2] = y; }
+}
 static void draw(const u32 *o) { // program, corners, first, count, copies, side + 1, edges only?, first copy, four pictures, numbers
   u32 prog = o[0], first = o[2], count = o[3], copies = o[4], from = o[7]; int side = (int)o[5] - 1, extra = o[6]; const u32 *tex = o + 8; const float *u = (const float *)(o + 13); Vao *v = o[1] < MOSTID ? vaos[o[1]] : 0; const u8 *inst = 0; u32 stride = prog == BITS ? 32 : 16;
   if (prog == PLANT || prog == CARD || prog == BITS) { if (!v) return; int b = v->a[prog == BITS ? 1 : 5].buf; if (b < 0 || b >= MOSTID || !bufs[b].p) return; if ((from + copies) * stride > bufs[b].n) return; inst = bufs[b].p + from * stride; }
@@ -75,16 +93,18 @@ OUT void run(u32 bytes) {
     case OP_MIPS: if (o[0] < 4096 && texs[o[0]]) texShrink(texs[o[0]]); o++; break;
     case OP_FREETEX: if (o[0] < 4096) texFree(o[0]); o++; break;
     case OP_FRAME: readFrame((const float *)o); o += 176; break;
-    case OP_VIEW: view(o[0], o[1], CUT(o[0], o[2], 0), CUT(o[0], o[3], 1)); o += 4; break;
+    case OP_VIEW: view(o[0], o[1], CUT(o[0], o[2], 0), CUT(o[0], o[3], 1), o[4], o[5], o[6]); inSight = 0; o += 7; break;
+    case OP_LENS: memcpy(&Lens, o, 20); o += 5; break;
+    case OP_CRISP: sharpen = (int)o[0]; o++; break;
     case OP_DRAW: draw(o); o += 13 + o[12]; break;
-    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 3) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish()); } o += 3 + o[1]; break;
+    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 3) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish(); crisp(o[2 + 0] ? 0 : sharpen)); FB[ST * H + GW * GH] = inSight ? inSight : (u32)(ST * H); } o += 3 + o[1]; break;
     case OP_SIDE: envFold(o[0]); o++; break;
     case OP_PART: bufPart(o[0], o[1], o[2], (const u8 *)(o + 4), o[3]); o += 4 + ((o[3] + 3) >> 2); break;
     case OP_FILLPART: if (o[0] < 4096) texPart(o[0], o[1], o[2], o + 4, o[3]); o += 4 + o[3]; break;
     case OP_FORGET: if (o[0] < MOSTID && vaos[o[0]]) { meshFree(vaos[o[0]]->mesh); vaos[o[0]]->mesh = 0; } o++; break;
     case OP_MASK: give(mask); mask = 0; maskW = o[0]; maskH = o[1]; if (o[2] && o[2] >= o[0] * o[1]) { mask = take(o[2] + 16); memcpy(mask, o + 3, o[2]); } o += 3 + ((o[2] + 3) >> 2); break;
     case OP_HIDE: hide(); break;
-    case OP_WHOLE: wholeSet(o[0], o[1], o + 2); o += 2 + o[0] * o[1]; break;
+    case OP_WHOLE: memcpy(whole, o, sizeof whole); o += GW * GH; break;
     case OP_FILM: give(cube); cubeN = o[0]; cube = take(cubeN * cubeN * cubeN * 4 + 16); memcpy(CF, o + 2, 24); memcpy(cube, o + 8, cubeN * cubeN * cubeN * 4); cubeK = (cubeN - 1) / *(const float *)(o + 1); o += 8 + cubeN * cubeN * cubeN; break;
     default: return;
   }
@@ -94,7 +114,7 @@ OUT void wipe(void) {
 #ifdef __wasm__
   heapAt = 0;
 #endif
-  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; small_ = 0; smallRoom = 0; whole = 0; wholeRoom = 0; wholeW = 0; nearUp = 0; nearRoom = 0;
+  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); memset(&Lens, 0, sizeof Lens); nearUp = 0; nearRoom = 0;
 }
 OUT u32 *strip(void) { return FB; }
 OUT u32 *depths(void) { return (u32 *)ZB; }
