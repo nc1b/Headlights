@@ -8,10 +8,9 @@ static struct {
 } F;
 #define FAR_LAMPS 14.f
 static int W, H, X0, X1, ST; // how wide the whole picture is; how many rows are ours; the columns that are ours; pixels from one row to the next
-static int HF, Y0; // how high the whole picture is, and the first row of ours. CY counts from there
-/** Points are spent where one looks: some threads draw a round piece of the picture finer, the others what lies around it. In shares of the picture: middle, half width, half height; from `soft` of the way to its edge on it fades out. part: 0 = no lens, 1 = we draw what lies around it, 2 = we draw the lens */
-static struct { float x, y, a, b, soft; int part; } Lens;
 static u8 *WB; // how much a wet place mirrors: up to 178 a film of water, 255 a puddle; only where FB carries the mark (its highest bit)
+static float FINER = 1, FINE1 = 1, FINE2 = 1; // how many points of the fine picture lie side by side in one that is drawn, 1 / that, 1 / that squared: pictures and lines are chosen for the fine one (native/fine.h)
+static u32 *MB; static u32 WHO; // how a point has moved, if not like the rest of the world (native/fine.h); only where FB carries that mark (bit 30). The highest 8 bits: which of the things that move by themselves it belongs to; or 255: it came from so far away, 2 x 12 bits, in eighths of a point of the fine picture
 static u32 *FB; static float *ZB; // [y * ST + x - X0]; depth is 1 / distance, 0 = nothing there
 static float KX, KY, CX, CY, IKX, IKY;
 static const f4 RAMP = { 0, 1, 2, 3 };
@@ -23,7 +22,7 @@ static void readFrame(const float *d) {
   for (int i = 0; i < F.n; i++) { Lamp *l = &F.l[i]; const float *p = d + 64 + i * 4, *f = d + 88 + i * 4, *r = d + 112 + i * 4, *c = d + 136 + i * 4; l->x = p[0]; l->y = p[1]; l->z = p[2]; l->ir2 = p[3]; l->fx = f[0]; l->fy = f[1]; l->fz = f[2]; l->bulb = f[3] > .5f; l->rx = r[0]; l->ry = r[1]; l->rz = r[2]; l->high = r[3]; l->r = c[0]; l->g = c[1]; l->b = c[2]; l->own = c[3] > .5f; l->ux = l->ry * l->fz - l->rz * l->fy; l->uy = l->rz * l->fx - l->rx * l->fz; l->uz = l->rx * l->fy - l->ry * l->fx; l->reach = p[3] > 0 ? 1.f / root1(p[3]) : 1e6f; }
   F.pair = -1; for (int i = 0; i + 1 < F.n; i++) { const Lamp *a = &F.l[i], *b = &F.l[i + 1]; if (!a->own || !b->own || a->bulb || b->bulb || a->high != b->high || abs1(a->fx - b->fx) + abs1(a->fy - b->fy) + abs1(a->fz - b->fz) > .01f) continue; F.pair = i; F.both = *a; F.both.x = (a->x + b->x) * .5f; F.both.y = (a->y + b->y) * .5f; F.both.z = (a->z + b->z) * .5f; F.both.r += b->r; F.both.g += b->g; F.both.b += b->b; break; }
 }
-static void aim(int w, int h) { W = w; H = HF = h; Y0 = 0; KX = w * .5f / F.th; KY = h * .5f / F.tv; CX = w * .5f; CY = h * .5f; IKX = 1.f / KX; IKY = 1.f / KY; }
+static void aim(int w, int h) { W = w; H = h; KX = w * .5f / F.th; KY = h * .5f / F.tv; CX = w * .5f; CY = h * .5f; IKX = 1.f / KX; IKY = 1.f / KY; }
 
 /** How bright a car lamp is in a direction: sideways and upwards, as tangents. */
 INL f4 beam4(f4 ax, f4 ay, float high) {
@@ -40,9 +39,9 @@ INL f4 lampAt(const Lamp *l, f4 X, f4 Y, f4 Z, f4 *Lx, f4 *Ly, f4 *Lz) {
 static int reach(float x, float y, float z, float r, const Lamp **list, int merge) { int n = 0; for (int i = 0; i < F.n; i++) { const Lamp *l = &F.l[i]; if (merge && F.pair >= 0) { if (i == F.pair) l = &F.both; else if (i == F.pair + 1) continue; } float dx = x - l->x, dy = y - l->y, dz = z - l->z, d = root1(dx * dx + dy * dy + dz * dz); if (d - r > l->reach) continue; if (!l->bulb && dx * l->fx + dy * l->fy + dz * l->fz < -r) continue; list[n++] = l; } return n; }
 
 /** Offsets that hide the edges of pixels: looks smooth and costs next to nothing. The same irregular grain as in the film below, because the eye finds every regular grid at once. dithX: the column that is being worked on. */
-static float GRAIN[64][68]; static int dithX;
-INL f4 dith(int y) { return *(const f4u *)(GRAIN[y & 63] + (dithX & 63)); }
-INL f4 dith2(int y) { return *(const f4u *)(GRAIN[(y + 37) & 63] + ((dithX + 20) & 63)); }
+static float GRAIN[64][68]; static int dithX, grainAt; /* another place in the grain for every picture: added up it is as smooth as mixing would be */
+INL f4 dith(int y) { return *(const f4u *)(GRAIN[(y + grainAt * 23) & 63] + ((dithX + grainAt * 41) & 63)); }
+INL f4 dith2(int y) { return *(const f4u *)(GRAIN[(y + 37 + grainAt * 11) & 63] + ((dithX + 20 + grainAt * 29) & 63)); }
 
 typedef struct { f4 r, g, b, a; } C4;
 /** Light is kept in 3 x 10 bits, as its root: dark places need the finer steps. */
@@ -52,7 +51,7 @@ INL C4 unpack(i4 c) { const float k = 2.8284271f / 1023.f; f4 r = CV(c & 1023) *
 INL f4 dome(f4 nz) { f4 h = vmax(nz * .5f + .5f, S(0)); return h * root(h); }
 INL float dome1(float nz) { float h = fmax1(nz * .5f + .5f, 0); return h * root1(h); }
 // ---- the film (src/core/film.js): a cube of colours, looked up at the fourth root of the light. Between its points we jump to and fro at random, which costs nothing
-static u32 *cube; static int cubeN; static float cubeK, CF[6];  static int grainAt;
+static u32 *cube; static int cubeN; static float cubeK, CF[6];
 static void grainInit(void) { static float w[64][64], q[64][64], v[4096]; static u16 at[4096]; u32 r = 7; for (int i = 0; i < 4096; i++) { r = r * 1664525u + 1013904223u; w[i >> 6][i & 63] = (r >> 8) / 16777216.f; } for (int k = 0; k < 6; k++) { for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float s = -w[y][x]; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) s += w[(y + j) & 63][(x + i) & 63]; q[y][x] = w[y][x] + (w[y][x] - s * .125f) * .35f; } for (int i = 0; i < 4096; i++) { v[i] = q[i >> 6][i & 63]; at[i] = i; } for (int gap = 2048; gap; gap >>= 1) for (int i = gap; i < 4096; i++) { u16 a = at[i]; int j = i; while (j >= gap && v[at[j - gap]] > v[a]) { at[j] = at[j - gap]; j -= gap; } at[j] = a; } for (int i = 0; i < 4096; i++) w[at[i] >> 6][at[i] & 63] = i / 4096.f; } for (int y = 0; y < 64; y++) for (int x = 0; x < 68; x++) GRAIN[y][x] = w[y][x & 63] - .5f; }
 /** How grey becomes bright on the film, 0..255; s: root of light times exposure. */
 INL f4 greys(f4 s) { s = vmin(s, S(2.56f)); return 255.f * s * (CF[0] + s * (CF[1] + s * CF[2])) / (1.f + s * (CF[3] + s * (CF[4] + s * CF[5]))); }

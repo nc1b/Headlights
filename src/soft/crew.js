@@ -7,7 +7,7 @@ export function quick() { try { return WebAssembly.validate(VECTORS); } catch { 
 /** The whole window in so many squares, see native/sky.h. */
 export const GW = 80, GH = 45;
 /** Bytes that come back: our piece of the picture, behind it the squares, and how many points there were to draw. */
-const room = (v) => ((v[3] - v[2]) * (v[5] - v[4]) + GW * GH + 1) * 4;
+const room = (v) => (((v[7] - v[6] + 3) & ~3) * v[5] + GW * GH + 1) * 4;
 const after = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);
 
 export class Crew {
@@ -17,14 +17,14 @@ export class Crew {
     if (typeof WebAssembly !== 'object') return false; const wasm = await unzip(await bytes(quick() ? 'engine.bin' : 'engine-old.bin')); this.quick = quick();
     const n = Math.max(1, Math.min(most, (navigator.hardwareConcurrency || 2) <= 2 ? 2 : (navigator.hardwareConcurrency || 2) - 1, (navigator.deviceMemory ?? 8) <= 2 ? 2 : 6)); /* every thread needs about 120 MB */ let url = null;
     if (typeof Worker === 'function' && most > 0) try { url = URL.createObjectURL(new Blob([text('softworker')], { type: 'text/javascript' })); const all = [], ready = []; let late = false; for (let i = 0; i < n; i++) all.push(this.hire(url, wasm).then((w) => { if (w) { if (late) w.terminate(); else ready.push(w); } })); await after(Promise.all(all), 5000); if (!ready.length) await after(Promise.all(all), 9000); late = true; this.workers = ready; } catch { this.workers = []; } /* whoever is ready in time takes part */ if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
-    this.workers.forEach((w, i) => { w.onmessage = ({ data: m }) => { if (m.bad) this.fail(m.bad); else if (m.px) this.onstrip?.(i, m.n, m.px, m.ms); }; }); if (!this.workers.length) { try { this.core = new Core((await WebAssembly.instantiate(wasm, {})).instance.exports); } catch (e) { this.why = String(e?.message ?? e); return false; } } return true;
+    this.workers.forEach((w, i) => { w.onmessage = ({ data: m }) => { if (m.bad) this.fail(m.bad); else if (m.px) this.onstrip?.(i, m.n, m.px, m.ms, m.more); }; if (i) { /* neighbours show each other what lies along their border, without troubling the page */ const c = new MessageChannel(); this.workers[i - 1].postMessage({ side: 1, port: c.port1 }, [c.port1]); w.postMessage({ side: 0, port: c.port2 }, [c.port2]); } }); if (!this.workers.length) { try { this.core = new Core((await WebAssembly.instantiate(wasm, {})).instance.exports); } catch (e) { this.why = String(e?.message ?? e); return false; } } return true;
   }
   hire(url, wasm) { return new Promise((ok) => { let w; try { w = new Worker(url); } catch { ok(null); return; } w.onerror = () => { w.terminate(); ok(null); }; w.onmessage = ({ data: m }) => { if (m.ready) ok(w); else { w.terminate(); ok(null); } }; w.postMessage({ wasm }); }); }
   get count() { return this.workers.length || 1; }
   fail(why) { if (!this.dead) { this.dead = true; this.why = why; this.onfail?.(why); } }
   /** The same list for everybody; at `spot` each finds its own piece of the picture: views, see SoftGfx.plan(). */
   send(list, bytes_, n, spot, views, backs) {
-    if (this.core) { if (views) new Uint32Array(list).set(views[0], spot); const t = performance.now(); try { const px = this.core.run(list, bytes_, views ? room(views[0]) : 0, backs?.[0]); if (px) this.onstrip?.(0, n, px, performance.now() - t); } catch (e) { this.fail(String(e?.message ?? e)); } return; }
+    if (this.core) { if (views) new Uint32Array(list).set(views[0], spot); const t = performance.now(); try { const px = this.core.run(list, bytes_, views ? room(views[0]) : 0, backs?.[0]); if (px) this.onstrip?.(0, n, px, performance.now() - t, this.core.more); } catch (e) { this.fail(String(e?.message ?? e)); } return; }
     this.workers.forEach((w, i) => { const copy = list.slice(0, bytes_); let size = 0; if (views) { new Uint32Array(copy).set(views[i], spot); size = room(views[i]); } const back = backs?.[i], move = [copy]; if (back) move.push(back); w.postMessage({ list: copy, bytes: bytes_, n, size, back }, move); });
   }
   wipe() { this.dead = false; if (this.core) this.core.wipe(); else for (const w of this.workers) w.postMessage({ wipe: true }); }

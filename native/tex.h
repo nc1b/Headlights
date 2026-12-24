@@ -16,8 +16,8 @@ static void texShrink(Tex *t) {
 INL const Tex *texOf(u32 id) { const Tex *t = id < 4096 ? texs[id] : 0; return t ? t : &white1; }
 INL u4 fetch(const u32 *p, i4 k) { return (u4){ p[k[0]], p[k[1]], p[k[2]], p[k[3]] }; }
 INL C4 bytes4(u4 t) { const float k = 1.f / 255.f; return (C4){ CV((i4)(t & 255u)) * k, CV((i4)((t >> 8) & 255u)) * k, CV((i4)((t >> 16) & 255u)) * k, CV((i4)(t >> 24)) * k }; }
-/** Which size fits, if one pixel of the screen covers this many (squared) pixels of the picture. */
-INL int levelOf(float r2, int most) { union { float f; int i; } u = { r2 }; int e = ((u.i >> 23) - 126) >> 1; return e < 0 ? 0 : e > most ? most : e; }
+/** Which size fits, if one of our points covers this many (squared) pixels of the picture. */
+INL int levelOf(float r2, int most) { union { float f; int i; } u = { r2 * FINE2 }; int e = ((u.i >> 23) - 126) >> 1; return e < 0 ? 0 : e > most ? most : e; }
 /** Nearest pixel of a repeating picture whose sides are powers of two. */
 INL u4 tileAt(const Tex *t, const u32 *px, int l, f4 u, f4 v, int y) { int w = t->w >> l, h = t->h >> l; if (w < 1) w = 1; if (h < 1) h = 1; i4 a = ri(u * (float)w - .5f + dith(y)) & (w - 1), b = ri(v * (float)h - .5f + dith2(y)) & (h - 1); return fetch(px + t->off[l], b * w + a); }
 /** Four neighbours mixed; repeating or stopping at the edges. */

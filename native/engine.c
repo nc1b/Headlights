@@ -1,12 +1,14 @@
 // The drawing engine for computers whose browser gives a page no 3D (no graphics card, or the school has switched it off): everything that src/gl/ asks a graphics card for, worked out by the processor alone.
 // Several copies of it run side by side, each in a thread of its own, each for some columns of the picture. The page sends a list of orders (src/soft/gfx.js), this file carries them out.
 // Built by native/build.sh into assets/engine.wasm.
+#define OUT __attribute__((visibility("default")))
 #include "base.h"
 #include "light.h"
 #include "tex.h"
 #include "raster.h"
 #include "mesh.h"
 #include "sky.h"
+#include "fine.h"
 #include "land.h"
 #include "plants.h"
 #include "cars.h"
@@ -14,38 +16,27 @@
 #include "things.h"
 #include "bits.h"
 
-enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_NONE, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET, OP_MASK, OP_HIDE, OP_FILM, OP_WHOLE, OP_LENS, OP_CRISP };
+enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_NONE, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET, OP_MASK, OP_HIDE, OP_FILM, OP_WHOLE, OP_CRISP };
 enum { NOTHING, GROUND, ROAD, WATER, PLANT, REAL, CARD, CAR, BLOT, FLARE, BODY, THING, BEAM, BITS, DROPS };
-#ifdef __wasm__
-#define CUT(w, x, i) (x)
-#else
-static int cuts_[2] = { -1, -1 }; // the test program may ask for other columns: =from,to
-#define CUT(w, x, i) ((w) > 64 && cuts_[i] >= 0 ? (u32)cuts_[i] : (x))
-#endif
 static u8 *orders; static u32 ordersRoom, viewRoom; static int ready;
 
 static void setup(void) {
   ready = 1; for (int i = 0; i < 256; i++) { float s = i / 255.f, l = s <= .04045f ? s / 12.92f : pow1((s + .055f) / 1.055f, 2.4f); toRoot[i] = (u8)(root1(l) * 255.f + .5f); }
   white1.w = white1.h = white1.n = white1.levels = 1; white1.layer = 1; white1.px = whitePx; rasterInit(); grainInit(); skyInit(); envInit(); layers = take(ROOM);
 }
-/** w, h: the whole picture in our points. x0 .. x1, y0 .. y1: the part of it that we draw. */
-static void view(int w, int h, int x0, int x1, int y0, int y1, int part) {
-  aim(w, h); X0 = x0; X1 = x1; ST = x1 - x0; Y0 = y0; H = y1 - y0; CY -= y0; Lens.part = part; const u32 n = ST * H; if (n > viewRoom) { give(FB); give(ZB); give(WB); FB = take(n * 4 + TAIL * 4 + 64); ZB = take(n * 4 + 64); WB = take(n + 64); viewRoom = n; }
+/** w, h: the whole picture in our points. x0 .. x1: the columns that we draw. fineIs: see fineBegin(). */
+static void view(int w, int h, int x0, int x1, const u32 *fineIs) {
+  aim(w, h); fineBegin(fineIs); if (Fine.W) { float *z = ZP; const u32 r = zpRoom; ZP = ZB; ZB = z; zpRoom = zbRoom; zbRoom = r; Before.w = Before.nextW; Before.h = Before.nextH; Before.x0 = Before.nextX0; Before.st = Before.nextSt; Before.jx = Before.nextJx; Before.jy = Before.nextJy; Before.nextW = w; Before.nextH = h; Before.nextX0 = x0; Before.nextSt = x1 - x0; Before.nextJx = Fine.jx; Before.nextJy = Fine.jy; } X0 = x0; X1 = x1; ST = x1 - x0; const u32 n = ST * H; if (n > viewRoom) { give(FB); give(WB); give(MB); FB = take(n * 4 + TAIL * 4 + 64); WB = take(n + 64); MB = take(n * 4 + 64); viewRoom = n; } if (n > zbRoom) { give(ZB); ZB = take(n * 4 + 64); zbRoom = n; }
   memset(ZB, 0, n * 4); memset(FB, 0, n * 4); memset(topOf, 0, sizeof topOf); mirrorOn = w > 64; nearCut = F.near; waterAt = -1e9f; wedgeSet(x0, x1);
 }
 static u8 *mask; static int maskW, maskH; // what the cockpit covers
-static int sharpen; // how much, see crisp()
 static u32 inSight; // how many points were left to draw
-/** Takes away what the cockpit covers, and what the others draw. */
+/** Takes away what the cockpit covers. */
 static void hide(void) {
-  for (int i = 0; i < 2048; i++) topOf[i] = 0; inSight = ST * H; if (!mask && !Lens.part) return; inSight = 0;
+  for (int i = 0; i < 2048; i++) topOf[i] = 0; inSight = ST * H; if (!mask) return; inSight = 0;
   for (int y = 0; y < H; y++) {
-    float *z = ZB + y * ST; const int r = y + Y0; int from = 0, to = ST; // what is left of this row
-    if (Lens.part) { const float v = ((r + .5f) / HF - Lens.y) / Lens.b, more = Lens.part == 2 ? 0 : 2.f / (HF * Lens.b), e = Lens.part == 2 ? 1.f : Lens.soft, d = e * e - (abs1(v) + more) * (abs1(v) + more), half = d > 0 ? root1(d) * Lens.a * W : 0, mid = Lens.x * W - X0;
-      if (Lens.part == 2) { from = imin(imax((int)(mid - half), 0), ST); to = imin(imax((int)(mid + half) + 1, from), ST); for (int x = 0; x < from; x++) z[x] = 1e9f; for (int x = to; x < ST; x++) z[x] = 1e9f; }
-      else if (half > 3) { const int a = imax((int)(mid - half) + 3, 0), b = imin((int)(mid + half) - 2, ST); for (int x = a; x < b; x++) z[x] = 1e9f; } }
-    if (mask) { const u8 *a = mask + r * maskH / HF * maskW, *b = mask + ((r + 1) * maskH - 1) / HF * maskW; for (int x = from; x < to; x++) { int p = (x + X0) * maskW / W, q = ((x + X0 + 1) * maskW - 1) / W; if (a[p] & a[q] & b[p] & b[q]) z[x] = 1e9f; } }
-    int n = 0; for (int x = from; x < to; x++) n += z[x] < 1e8f; inSight += n;
+    float *z = ZB + y * ST; const u8 *a = mask + imax(y - 1, 0) * maskH / H * maskW, *b = mask + imin(((y + 2) * maskH - 1) / H, maskH - 1) * maskW; // one more all around, because the picture is shifted by parts of a point
+    for (int x = 0; x < ST; x++) { const int p = imax(x + X0 - 1, 0) * maskW / W, q = imin(((x + X0 + 2) * maskW - 1) / W, maskW - 1); if (a[p] & a[q] & b[p] & b[q]) z[x] = 1e9f; } int n = 0; for (int x = 0; x < ST; x++) n += z[x] < 1e8f; inSight += n;
   }
   const int mid = imin(imax((int)CY, 0), H); for (int x = 0; x < ST; x += 4) { int y = mid; while (y > 0 && ZB[(y - 1) * ST + x] < 1e8f) y--; if ((x >> 2) < 2048) topOf[x >> 2] = y; }
 }
@@ -58,11 +49,11 @@ static void draw(const u32 *o) { // program, corners, first, count, copies, side
     case WATER: drawWater(u, tex); break;
     case PLANT: drawPlants(v, first, count, inst, copies, u, tex); break;
     case CARD: drawCards(inst, copies, u, tex); break;
-    case REAL: if (v) drawReal(v, first, count, u, tex, side); break;
-    case CAR: if (v) drawCar(v, first, count, u, tex, side, extra); break;
+    case REAL: if (v) { WHO = (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; drawReal(v, first, count, u, tex, side); WHO = 0; } break;
+    case CAR: if (v) { WHO = extra ? 0 : (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; drawCar(v, first, count, u, tex, side, extra); WHO = 0; } break;
     case BLOT: drawBlot(u); break;
     case FLARE: drawFlare(u); break;
-    case BODY: if (v) drawBody(v, first, count, u, tex); break;
+    case BODY: if (v) { WHO = (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; drawBody(v, first, count, u, tex); WHO = 0; } break;
     case THING: if (v) drawThing(v, first, count, u, tex, side); break;
     case BEAM: drawBeam(u); break;
     case BITS: drawBits(inst, copies, u); break;
@@ -74,7 +65,6 @@ static void draw(const u32 *o) { // program, corners, first, count, copies, side
 static unsigned long long spent[16], calls[16], cnt[16][4], least[16]; static void drawT(const u32 *o) { unsigned long long t = __rdtsc(), a = nTri, b = nPaint, c = nGroup, d = nLane; draw(o); int k = o[0]; spent[k] += __rdtsc() - t; calls[k]++; cnt[k][0] += nTri - a; cnt[k][1] += nPaint - b; cnt[k][2] += nGroup - c; cnt[k][3] += nLane - d; }
 #define draw drawT
 #endif
-#define OUT __attribute__((visibility("default")))
 /** Room for the next list of orders. */
 OUT u8 *need(u32 bytes) { if (!ready) setup(); if (bytes > ordersRoom) { give(orders); ordersRoom = bytes + bytes / 4; orders = take(ordersRoom + 64); } return orders; }
 #ifdef TIMES
@@ -93,11 +83,10 @@ OUT void run(u32 bytes) {
     case OP_MIPS: if (o[0] < 4096 && texs[o[0]]) texShrink(texs[o[0]]); o++; break;
     case OP_FREETEX: if (o[0] < 4096) texFree(o[0]); o++; break;
     case OP_FRAME: readFrame((const float *)o); o += 176; break;
-    case OP_VIEW: view(o[0], o[1], CUT(o[0], o[2], 0), CUT(o[0], o[3], 1), o[4], o[5], o[6]); inSight = 0; o += 7; break;
-    case OP_LENS: memcpy(&Lens, o, 20); o += 5; break;
+    case OP_VIEW: view(o[0], o[1], o[2], o[3], o + 4); inSight = 0; o += 10; break;
     case OP_CRISP: sharpen = (int)o[0]; o++; break;
     case OP_DRAW: draw(o); o += 13 + o[12]; break;
-    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 4) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish(); crisp(o[2 + 0] ? 0 : sharpen)); FB[ST * H + GW * GH] = inSight ? inSight : (u32)(ST * H); } o += 4 + o[1]; break;
+    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 4) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish()); FB[ST * H + GW * GH] = inSight ? inSight : (u32)(ST * H); } o += 4 + o[1]; break;
     case OP_SIDE: envFold(o[0]); o++; break;
     case OP_PART: bufPart(o[0], o[1], o[2], (const u8 *)(o + 4), o[3]); o += 4 + ((o[3] + 3) >> 2); break;
     case OP_FILLPART: if (o[0] < 4096) texPart(o[0], o[1], o[2], o + 4, o[3]); o += 4 + o[3]; break;
@@ -114,16 +103,15 @@ OUT void wipe(void) {
 #ifdef __wasm__
   heapAt = 0;
 #endif
-  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); memset(&Lens, 0, sizeof Lens); nearUp = 0; nearRoom = 0;
+  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); nearUp = 0; nearRoom = 0; MB = 0; ZP = 0; zbRoom = zpRoom = 0; memset(&Before, 0, sizeof Before); memset(&Fine, 0, sizeof Fine); memset(own, 0, sizeof own); memset(rim, 0, sizeof rim); memset(rimRoom, 0, sizeof rimRoom); memset(looks, 0, sizeof looks); memset(moversN, 0, sizeof moversN); shown = edges = 0; shownRoom = edgesRoom = 0; cubicOk = specks = 0;
 }
-OUT u32 *strip(void) { return FB; }
 OUT u32 *depths(void) { return (u32 *)ZB; }
 #ifndef __wasm__
 #include <stdio.h>
 #include <time.h>
 __attribute__((noinline)) void last(u32 bytes) { run(bytes); __asm__ volatile(""); }
 int main(int n, char **v) { // engine-native stream... : carries out recorded lists; the last one is timed and saved as a picture
-  double t = 0; int rounds = 1; for (int i = 1; i < n; i++) { if (v[i][0] == '-') { rounds = atoi(v[i] + 1); continue; } if (v[i][0] == '=') { sscanf(v[i] + 1, "%d,%d", cuts_, cuts_ + 1); continue; } FILE *f = fopen(v[i], "rb"); if (!f) return 1; fseek(f, 0, SEEK_END); u32 size = ftell(f); rewind(f); u8 *p = need(size); if (fread(p, 1, size, f) != size) return 1; fclose(f); 
+  double t = 0; int rounds = 1; for (int i = 1; i < n; i++) { if (v[i][0] == '-') { rounds = atoi(v[i] + 1); continue; } FILE *f = fopen(v[i], "rb"); if (!f) return 1; fseek(f, 0, SEEK_END); u32 size = ftell(f); rewind(f); u8 *p = need(size); if (fread(p, 1, size, f) != size) return 1; fclose(f); 
 #ifdef TIMES
     if (i == n - 1) { run(size); memset(spent, 0, sizeof spent); memset(calls, 0, sizeof calls); memset(cnt, 0, sizeof cnt); }
 #endif

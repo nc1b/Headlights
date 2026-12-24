@@ -4,7 +4,7 @@
 cd "$(dirname "$0")" || exit 1
 
 FLAGS="-O3 -std=gnu11 -Wall -Wextra -Wno-unused-function -Wno-missing-field-initializers -Wno-missing-braces -fno-math-errno -ffinite-math-only -fno-signed-zeros -fno-trapping-math -fno-strict-aliasing"
-LINK="-nostdlib -Wl,--no-entry -Wl,--export=need -Wl,--export=run -Wl,--export=wipe -Wl,--export=strip -Wl,--export=depths -Wl,--strip-all -Wl,-z,stack-size=262144"
+LINK="-nostdlib -Wl,--no-entry -Wl,--export=need -Wl,--export=run -Wl,--export=wipe -Wl,--export=fine -Wl,--export=strip -Wl,--export=edge -Wl,--export=beside -Wl,--export=arrived -Wl,--export=depths -Wl,--strip-all -Wl,-z,stack-size=262144"
 CABIN="-nostdlib -Wl,--no-entry -Wl,--strip-all -Wl,-z,stack-size=262144"; for f in room drop start table size still skin mesh display paint picture changed cover; do CABIN="$CABIN -Wl,--export=$f"; done
 T=$(mktemp -d) && # only a build that worked replaces the old one
 clang --target=wasm32 $FLAGS -msimd128 $LINK -o "$T/engine.wasm" engine.c &&

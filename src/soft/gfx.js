@@ -2,7 +2,7 @@
 import { GW, GH } from './crew.js';
 import { UNIT } from '../gl/gl.js';
 import { restOf } from '../core/film.js';
-const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7, CARDS: 8, FREETEX: 9, FRAME: 10, VIEW: 11, DRAW: 12, RESOLVE: 13, SIDE: 14, PART: 15, FILLPART: 16, FORGET: 17, MASK: 18, HIDE: 19, FILM: 20, WHOLE: 21, LENS: 22, CRISP: 23 }, PIECE = 1 << 20; // as in native/engine.c
+const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7, CARDS: 8, FREETEX: 9, FRAME: 10, VIEW: 11, DRAW: 12, RESOLVE: 13, SIDE: 14, PART: 15, FILLPART: 16, FORGET: 17, MASK: 18, HIDE: 19, FILM: 20, WHOLE: 21, CRISP: 22 }, PIECE = 1 << 20; // as in native/engine.c
 /** Programs: number, where each value lies, how many there are, which pictures, when it is drawn. */
 const P = {
   ground: [1, { uTile: 0, uCorner: 4, uLayer: 6, uMetres: 10, uTint: 14, uEmber: 26, uOpen: 27, uGlow: 28 }, 29, ['uNoise', 'uGroundTex'], 4],
@@ -29,13 +29,11 @@ class List {
   add(l) { this.room(l.n); this.u.set(l.u.subarray(0, l.n), this.n); this.n += l.n; }
 }
 
-/** From here on (as a share of the way to its edge) the lens fades out. */
-const SOFT = .84;
 export class SoftGfx {
   constructor(canvas, crew) {
-    this.canvas = canvas; this.crew = crew; this.own = this.soft = true; this.card = ''; this.page = canvas.getContext('2d', { alpha: false }); this.sheet = { width: 640, height: 360, get clientWidth() { return canvas.clientWidth; }, get clientHeight() { return canvas.clientHeight; } };
+    this.canvas = canvas; this.crew = crew; this.own = this.soft = true; this.card = ''; this.page = canvas.getContext('2d', { alpha: false }); this.sheet = { /* the points that are drawn */ width: 640, height: 360, /* and those that are made of them in the course of time */ wide: 640, high: 360, get clientWidth() { return canvas.clientWidth; }, get clientHeight() { return canvas.clientHeight; } };
     this.ids = { b: 1, v: 1, t: 1 }; this.free = { b: [], v: [], t: [] }; this.now = new List(1 << 16); this.passes = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new List()); this.subs = new List(); this.units = []; this.draws = this.tris = 0; this.gl = new Calls(this); this.out = new List(1 << 16); this.sky = null; this.grown = new Set();
-    this.number = 0; this.after = []; this.waiting = new Map(); this.backs = []; this.ms = new Float32Array(crew.count).fill(10); this.cuts = {}; /** A round piece of the window that is drawn finer: { x, y, a, b (middle, half width, half height in shares of the window), k (how much finer than the rest), around (how many threads draw the rest) }, or nothing. */ this.lens = null; this.fine = document.getElementById('focus') ?? Object.assign(document.createElement('canvas'), { id: 'focus' }); this.fine.hidden = true; if (canvas.isConnected) canvas.after(this.fine); this.near = this.fine.getContext('2d'); this.speed = new Float32Array(crew.count).fill(6000); /* points per ms */ this.seen = []; this.done_ = []; this.load = 12; this.rate = 0; this.ago = 0; crew.wipe(); crew.onstrip = (i, n, px, ms) => this.strip(i, n, px, ms);
+    this.number = 0; this.after = []; this.waiting = new Map(); this.backs = []; this.ms = new Float32Array(crew.count).fill(10); this.cuts = null; /** Another place, another time: nothing of the last picture is to be kept. */ this.cut = true; this.speed = new Float32Array(crew.count).fill(6000); /* points per ms */ this.extra = new Float32Array(crew.count).fill(5); /* ms for making the fine picture */ this.seen = 1; this.done_ = []; this.load = 12; this.rate = 0; this.ago = 0; crew.wipe(); crew.onstrip = (i, n, px, ms, more) => this.strip(i, n, px, ms, more);
   }
   /** Still busy with the last pictures? Then this one is left out. */
   get full() { return this.waiting.size >= 2 || this.crew.dead; }
@@ -67,7 +65,7 @@ export class SoftGfx {
   /** The numbers that everything sees. A picture begins with them. */
   frame(F) { const l = this.head ??= new List(); l.n = 0; l.put(OP.FRAME); l.floats(F.d); const v = Math.tan(F.fov / 2); l.floats([...F.axes[0], ...F.axes[1], ...F.axes[2], v * F.aspect, v, F.near]); while (l.n < 177) l.put(0); }
   gather(out, w, h, side) { // everything that was asked for, in the order that saves most work: near and small things first, the ground later, then the fog, and at last whatever one can see through
-    out.add(this.subs); out.add(this.head); out.put(OP.VIEW, w, h, 0, w, 0, h, 0); const spot = out.n - 7; if (side < 0 && (this.masked || this.lens)) out.put(OP.HIDE); for (const k of [0, 1, 2, 3, 4, 7]) out.add(this.passes[k]); const s = this.sky; out.put(OP.RESOLVE, this.skyTex ?? 0, s ? s.length : 0, side >= 0 ? 1 : 0, this.farTex ?? 0); if (s) out.floats(s); if (side >= 0) out.put(OP.SIDE, side); else out.add(this.passes[6]); for (const l of this.passes) l.n = 0; this.subs.n = 0; this.sky = null; return spot;
+    out.add(this.subs); out.add(this.head); out.put(OP.VIEW, w, h, 0, w, 0, 0, 0, 0, 0, 0); const spot = out.n - 10; if (side < 0 && this.masked) out.put(OP.HIDE); for (const k of [0, 1, 2, 3, 4, 7]) out.add(this.passes[k]); const s = this.sky; out.put(OP.RESOLVE, this.skyTex ?? 0, s ? s.length : 0, side >= 0 ? 1 : 0, this.farTex ?? 0); if (s) out.floats(s); if (side >= 0) out.put(OP.SIDE, side); else out.add(this.passes[6]); for (const l of this.passes) l.n = 0; this.subs.n = 0; this.sky = null; return spot;
   }
   /** From light to the screen: the curve of the greys, and a cube of what colours add to it. */
   film(c, n, top, fit) { this.now.put(OP.FILM, n); this.now.floats([top, ...fit]); this.now.raw(restOf(c, n, fit)); }
@@ -78,25 +76,21 @@ export class SoftGfx {
   /** One of the six sides of what the paint mirrors. */
   side_(i) { this.gather(this.now, 32, 32, i); }
   done() {
-    const out = this.out, w = this.sheet.width, h = this.sheet.height, n = ++this.number, crew = this.crew, L = this.lens; out.n = 0; out.add(this.now); this.now.n = 0; if (this.whole?.fresh) { const q = this.whole; q.fresh = false; out.put(OP.WHOLE); out.raw(q.d); } out.put(OP.CRISP, this.crisp ?? 80); if (L) { out.put(OP.LENS); out.floats([L.x, L.y, L.a, L.b, SOFT]); } const spot = this.gather(out, w, h, -1), views = this.plan(w, h); this.waiting.set(n, { w, h, views, px: [], ms: [], left: crew.count, t: performance.now() }); crew.send(out.b, out.n * 4, n, spot, views, this.backs.splice(0)); if (this.now.b.byteLength > 1 << 23) this.now = new List(1 << 16);
+    const out = this.out, w = this.sheet.width, h = this.sheet.height, n = ++this.number, crew = this.crew; out.n = 0; out.add(this.now); this.now.n = 0; if (this.whole?.fresh) { const q = this.whole; q.fresh = false; out.put(OP.WHOLE); out.raw(q.d); } out.put(OP.CRISP, this.crisp ?? 60); const spot = this.gather(out, w, h, -1), views = this.plan(w, h, n); this.waiting.set(n, { w, h, views, px: [], ms: [], left: crew.count, t: performance.now() }); crew.send(out.b, out.n * 4, n, spot, views, this.backs.splice(0)); if (this.now.b.byteLength > 1 << 23) this.now = new List(1 << 16);
   }
   flush() { if (!this.now.n) return; this.crew.send(this.now.b, this.now.n * 4, 0, 0, null, null); this.now.n = 0; }
-  /** Who draws what: [width and height of the whole window in points, columns from, to, rows from, to, 0 = everything, 1 = around the lens, 2 = the lens]. */
-  plan(w, h) {
-    const n = this.crew.count, L = n > 1 ? this.lens : null; if (!L) return this.share('all', 0, n, 0, w).map(([a, b]) => [w, h, a, b, 0, h, 0]);
-    const out = this.share('around', 0, L.around, 0, w).map(([a, b]) => [w, h, a, b, 0, h, 1]), W = Math.round(w * L.k / 8) * 8, H = Math.round(h * L.k), at = (v, q) => Math.min(q, Math.max(0, v)), x0 = at(Math.floor((L.x - L.a) * W / 8) * 8, W), x1 = at(Math.ceil((L.x + L.a) * W / 8) * 8, W), y0 = at(Math.floor((L.y - L.b) * H), H), y1 = at(Math.ceil((L.y + L.b) * H), H); for (const [a, b] of this.share('lens', L.around, n - L.around, x0, x1)) out.push([W, H, a, b, y0, y1, 2]); out.box = [W, H, x0, x1, y0, y1]; return out;
+  /** Who draws what: [size of the coarse picture, columns from, to; size of the fine one, columns from, to; number, 1 = begin anew]. Whoever makes columns of the fine picture needs a few more of the coarse one at both ends. */
+  plan(w, h, n) { const W = this.sheet.wide, H = this.sheet.high, cut = this.cut ? 1 : 0, k = w / W, at = (v) => Math.min(w, Math.max(0, v)); this.cut = false; return this.share(this.crew.count, W).map(([a, b]) => [w, h, at((Math.floor(a * k) - 3) & ~3), at((Math.ceil(b * k) + 6) & ~3), W, H, a, b, n, cut]); }
+  /** Columns for n threads, so that all are ready at the same time. They move only a little from picture to picture, because everybody remembers only the own ones and a few of the neighbours'. */
+  share(n, W) {
+    let c = this.cuts; if (!c || c.length !== n + 1) c = this.cuts = Array.from({ length: n + 1 }, (_, i) => i / n);
+    if (n > 1 && this.fresh) { this.fresh = false; const cost = Array.from(this.ms), sum = cost.reduce((s, x) => s + x, 0), goal = [0], most = 24 / W; let i = 0, had = 0; for (let k = 1; k < n; k++) { const want = sum * k / n; while (i < n - 1 && had + cost[i] < want) had += cost[i++]; goal.push(c[i] + (c[i + 1] - c[i]) * Math.min(1, (want - had) / Math.max(cost[i], 1e-6))); } for (let k = 1; k < n; k++) c[k] += Math.max(-most, Math.min(most, (goal[k] - c[k]) * .3)); }
+    const out = []; let last = 0; for (let i = 1; i <= n; i++) { const e = i === n ? W : Math.max(last + 32, Math.min(W - (n - i) * 32, Math.round(c[i] * W / 16) * 16)); out.push([last, e]); last = e; } return out;
   }
-  /** Columns from a to b for the threads from `first` on: so that all are ready at the same time. */
-  share(key, first, n, a, b) {
-    const w = b - a; let q = this.cuts[key]; if (!q || q.c.length !== n + 1) q = this.cuts[key] = { c: Array.from({ length: n + 1 }, (_, i) => i / n), fresh: false }; const c = q.c;
-    if (n > 1 && this.fresh) { const cost = []; let sum = 0; for (let i = 0; i < n; i++) { cost.push(this.ms[first + i]); sum += this.ms[first + i]; } const goal = [0]; let i = 0, had = 0; for (let k = 1; k < n; k++) { const want = sum * k / n; while (i < n - 1 && had + cost[i] < want) had += cost[i++]; goal.push(c[i] + (c[i + 1] - c[i]) * Math.min(1, (want - had) / Math.max(cost[i], 1e-6))); } for (let k = 1; k < n; k++) c[k] += (goal[k] - c[k]) * .3; } if (first + n >= this.crew.count) this.fresh = false;
-    const out = []; let last = a; for (let i = 1; i <= n; i++) { const e = i === n ? b : Math.max(last + 8, Math.min(b - (n - i) * 8, a + Math.round(c[i] * w / 8) * 8)); out.push([last, e]); last = e; } return out;
-  }
-  strip(i, n, px, ms) {
-    if (ms >= 0) this.ms[i] += (ms - this.ms[i]) * .25; const f = this.waiting.get(n); if (!f) return; f.px[i] = px; f.ms[i] = ms; f.top = Math.max(f.top ?? 0, ms); if (--f.left) return; this.waiting.delete(n); this.fresh = true; const c = this.canvas; if (c.width !== f.w || c.height !== f.h) { c.width = f.w; c.height = f.h; }
-    const q = this.whole ??= { d: new Uint32Array(GW * GH) }, box = f.views.box; q.d.fill(0); q.fresh = true; /* behind each piece: what the window looks like from far away, see native/sky.h */ this.seen = [0, 0, 0];
-    if (box) { const [W, H, x0, x1, y0, y1] = box, e = this.fine, key = `${box} ${innerWidth} ${innerHeight}`; if (e.width !== x1 - x0 || e.height !== y1 - y0) { e.width = x1 - x0; e.height = y1 - y0; } if (this.boxKey !== key) { this.boxKey = key; const b = c.getBoundingClientRect(); Object.assign(e.style, { left: `${b.width * x0 / W}px`, top: `${b.height * y0 / H}px`, width: `${b.width * (x1 - x0) / W}px`, height: `${b.height * (y1 - y0) / H}px` }); } } this.fine.hidden = !box;
-    f.px.forEach((b, k) => { const [W, H, x0, x1, y0, y1, part] = f.views[k], wide = x1 - x0, high = y1 - y0, tail = new Uint32Array(b, wide * high * 4, GW * GH + 1), d = q.d; for (let i = 0; i < d.length; i++) if (tail[i] >>> 31) d[i] = tail[i]; const count = tail[GW * GH]; this.seen[part] += count / (W * H); if (f.ms[k] > .5) this.speed[k] += (count / f.ms[k] - this.speed[k]) * .1; const im = new ImageData(new Uint8ClampedArray(b, 0, wide * high * 4), wide, high); if (part === 2) this.near.putImageData(im, x0 - box[2], y0 - box[4]); else this.page.putImageData(im, x0, y0); });
+  strip(i, n, px, ms, more = 0) {
+    if (ms >= 0) this.ms[i] += (ms - this.ms[i]) * .25; const f = this.waiting.get(n); if (!f) return; f.px[i] = px; f.ms[i] = ms; f.more = (f.more ?? []); f.more[i] = more; f.top = Math.max(f.top ?? 0, ms); if (--f.left) return; this.waiting.delete(n); this.fresh = true; const c = this.canvas, [, , , , W, H] = f.views[0]; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const q = this.whole ??= { d: new Uint32Array(GW * GH) }; q.d.fill(0); q.fresh = true; /* behind each piece: what the window looks like from far away, see native/sky.h */ let seen = 0, all = 0;
+    f.px.forEach((b, k) => { const [w, h, x0, x1, , , a, e] = f.views[k], wide = (e - a + 3) & ~3, tail = new Uint32Array(b, wide * H * 4, GW * GH + 1), d = q.d; for (let i = 0; i < d.length; i++) if (tail[i] >>> 31) d[i] = tail[i]; const count = tail[GW * GH]; seen += count; all += (x1 - x0) * h; if (f.ms[k] > .5) { this.extra[k] += (f.more[k] - this.extra[k]) * .1; this.speed[k] += (count / Math.max(.3, f.ms[k] - f.more[k]) - this.speed[k]) * .1; } this.page.putImageData(new ImageData(new Uint8ClampedArray(b, 0, wide * H * 4), wide, H), a, 0, 0, 0, e - a, H); }); this.seen = seen / Math.max(1, all);
     if (this.crew.workers.length) this.backs = f.px; const t = performance.now(); this.load += (f.top - this.load) * .15; this.done_.push(t); while (this.done_.length && this.done_[0] < t - 1000) this.done_.shift(); this.rate = this.done_.length > 1 ? (this.done_.length - 1) * 1000 / (t - this.done_[0]) : 0; this.shown = n; while (this.after.length && this.after[0][0] <= n) this.after.shift()[1]();
   }
 }
