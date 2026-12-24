@@ -58,4 +58,4 @@ export class Gfx {
   draw(first, count, copies = 0, lines = false) { const gl = this.gl, k = lines ? gl.LINES : gl.TRIANGLES; if (copies) gl.drawElementsInstanced(k, count, gl.UNSIGNED_INT, first * 4, copies); else gl.drawElements(k, count, gl.UNSIGNED_INT, first * 4); this.draws++; this.tris += count / 3 * (copies || 1); }
 }
 /** Which picture sits where, for all programs. */
-export const UNIT = { uShadowMap: 0, uGroundTex: 1, uTex: 2, uTex2: 3, uNoise: 4, uLeafTex: 5, uDecal: 6, uFlora: 7, uFloraLight: 8, uSigns: 9, uDrops: 10, uEnv: 11, uFilm: 12, uBack: 13, uUndo: 14, uCarpet: 15 };
+export const UNIT = { uShadowMap: 0, uGroundTex: 1, uTex: 2, uTex2: 3, uNoise: 4, uLeafTex: 5, uDecal: 6, uFlora: 7, uFloraLight: 8, uSigns: 9, uPano: 10, uEnv: 11, uFilm: 12, uBack: 13, uUndo: 14, uCarpet: 15 };

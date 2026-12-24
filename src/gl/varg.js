@@ -1,14 +1,14 @@
 // The VARG R4 itself, the car of RallyBench (CC BY 4.0, @matthewabides; made smaller by tools/varg/): its body, its wheels, its inside, and two pictures that hold everything about its surface. It can be painted like any other car.
-import { LIGHT } from './light.glsl.js';
+import { LIGHT, BENT } from './light.glsl.js';
 import { pack, picture } from '../core/pack.js';
 /** The colours of the film's car: white, blue, red; and the gold of its wheels. */
 export const NORDLYS = { a: '#dad7c8', b: '#222a4d', c: '#9b2022' }, GOLD = '#b08a3c', FILM_PLATE = 'TR 40084';
 const css = (s) => [1, 3, 5].map((i) => ((parseInt(s.slice(i, i + 2), 16) / 255 + .055) / 1.055) ** 2.4), sheet = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 export async function loadVarg() { const [p, look, light] = await Promise.all([pack('varg.bin'), picture('varg.webp'), picture('varg-light.webp')]); return { ...p, look, light }; }
 
-const VS = LIGHT + `
+const VS = LIGHT + BENT + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec2 aMat; layout(location=2) in vec4 aN; layout(location=3) in vec2 aUv; uniform mat4 uModel; uniform vec4 uSize; uniform float uGlow[7]; out vec3 vP; out vec3 vN; out vec3 vO; out vec2 vUv; out vec4 vFog; flat out float vOwn;
-void main() { vO = aPos * uSize.x; vP = (uModel * vec4(vO, 1.)).xyz; vN = mat3(uModel) * aN.xyz; vUv = aUv; int m = int(aMat.x + .5); vOwn = m >= 1 && m <= 4 ? uGlow[m - 1] : m == 5 ? uGlow[aPos.x < 0. ? 4 : 5] : m == 6 ? uGlow[6] : -1.; float T = exp(-thick(vP)); vFog = vec4(glow(normalize(vP)) * (1. - T) + airlight(vP), T); gl_Position = uVP * vec4(vP, 1.); }`;
+void main() { vO = aPos * uSize.x; vec3 q = vO, qn = aN.xyz; if (uSize.y > .5) bend(int(uSize.y + .5), q, qn); vP = (uModel * vec4(q, 1.)).xyz; vN = mat3(uModel) * qn; vUv = aUv; int m = int(aMat.x + .5); vOwn = m >= 1 && m <= 4 ? uGlow[m - 1] : m == 5 ? uGlow[aPos.x < 0. ? 4 : 5] : m == 6 ? uGlow[6] : -1.; float T = exp(-thick(vP)); vFog = vec4(glow(normalize(vP)) * (1. - T) + airlight(vP), T); gl_Position = uVP * vec4(vP, 1.); }`;
 // uFinish: metal, clear coat, roughness of the paint, how much its colour changes; uCare: dirt, wet, 1 = the inside, 1 = no paint on it. As in native/cars.h
 const FS = (ENV) => LIGHT + ENV + `
 in vec3 vP; in vec3 vN; in vec3 vO; in vec2 vUv; in vec4 vFog; flat in float vOwn; uniform sampler2D uDecal; uniform sampler2D uTex; uniform sampler2D uNoise; uniform vec4 uSize; uniform vec4 uFinish; uniform vec4 uCare; uniform vec3 uHue; out vec4 o;
@@ -54,6 +54,6 @@ export class RealCar {
     const g = this.gfx, t = g.texture(n, n, { mips: true, aniso: tier > 1 ? 8 : 2 }); g.fill(t, out, n, n); g.shrink(t); return t;
   }
   /** what: near, far, inside, insideFar. c: the entry of the car, see cars.js. */
-  begin(c, F, hue) { const g = this.gfx, gl = g.gl, at = g.use(this.pSkin), l = c.lights ?? {}, G = this.glow, look = c.skin.look; G[0] = l.extra ? 9 : 0; G[1] = l.head ? 7 : 0; G[2] = l.brake ? 5 : 0; G[3] = l.tail ? .9 : 0; G[4] = l.blink && l.left ? 4 : 0; G[5] = l.blink && l.right ? 4 : 0; G[6] = l.back ? 3 : 0; g.bind('uDecal', c.skin.real ?? c.skin.works); g.bind('uTex', this.lightTexture()); gl.uniform1fv(at.uGlow, G); gl.uniform3fv(at.uHue, hue); gl.uniform4f(at.uFinish, F[0], F[4], F[2], F[3]); this.plain = look.finish === 'Gloss' ? 1 : 0; this.at = at; gl.bindVertexArray(this.vao); return at; }
-  draw(what, m, c, wheel = false) { const g = this.gfx, gl = g.gl, at = this.at, r = this.meta.ranges[what], inside = what.startsWith('inside') ? 1 : 0; gl.uniform4f(at.uSize, wheel ? this.scale * wheel : this.scale, 0, c.high ?? 9, wheel ? 0 : c.clip ?? 0); gl.uniform4f(at.uCare, inside ? 0 : c.dirt ?? 0, inside ? 0 : c.wet ?? 0, inside, wheel || this.plain ? 1 : 0); gl.uniformMatrix4fv(at.uModel, false, m); g.draw(r[0], r[1]); }
+  begin(c, F, hue) { const g = this.gfx, gl = g.gl, at = g.use(this.pSkin), l = c.lights ?? {}, G = this.glow, look = c.skin.look; G[0] = l.extra ? 9 : 0; G[1] = l.head ? 7 * (c.wreck ? (c.wreck.lamps[0] ? 0 : .5) + (c.wreck.lamps[1] ? 0 : .5) : 1) : 0; G[2] = l.brake ? 5 : 0; G[3] = l.tail ? .9 : 0; G[4] = l.blink && l.left ? 4 : 0; G[5] = l.blink && l.right ? 4 : 0; G[6] = l.back ? 3 : 0; g.bind('uDecal', c.skin.real ?? c.skin.works); g.bind('uTex', this.lightTexture()); gl.uniform1fv(at.uGlow, G); gl.uniform3fv(at.uHue, hue); gl.uniform4f(at.uFinish, F[0], F[4], F[2], F[3]); this.plain = look.finish === 'Gloss' ? 1 : 0; this.at = at; gl.bindVertexArray(this.vao); return at; }
+  draw(what, m, c, wheel = false) { const g = this.gfx, gl = g.gl, at = this.at, r = this.meta.ranges[what], inside = what.startsWith('inside') ? 1 : 0; gl.uniform4f(at.uSize, wheel ? this.scale * wheel : this.scale, wheel ? 0 : c.wreck?.dents.length ?? 0, c.high ?? 9, wheel ? 0 : c.clip ?? 0); gl.uniform4f(at.uCare, inside ? 0 : c.dirt ?? 0, inside ? 0 : c.wet ?? 0, inside, wheel || this.plain ? 1 : 0); gl.uniformMatrix4fv(at.uModel, false, m); g.draw(r[0], r[1]); }
 }

@@ -7,6 +7,8 @@ export class Ground {
   constructor(world, land) { this.world = world; this.land = land; this.cells = new Map(); this.roads = null; this.seed = world.seed * 13 + world.land * 1009 + 5; this.high = land.hills * (world.hills ?? 1); this.hit = { z: 0, d: 0, s: 0, edge: null, half: 0, over: 1e9, w: 0, i: 0, t: 0 }; }
   /** The land as it was before anybody built a road. */
   natural = (x, y) => { const a = this.high; if (this.land.flat) return this.land.dune ? hills(x / 90, y / 70, this.seed, 2) * 2.2 * (this.world.hills ?? 1) + hills(x / 420, y / 420, this.seed + 9, 2) * a : hills(x / 420, y / 420, this.seed + 9, 2) * a; return hills(x / 330, y / 330, this.seed, 3, .45) * a + hills(x / 60, y / 60, this.seed + 40, 2) * (this.land.rough ?? 1.1); };
+  /** The same for whoever builds roads: never lower than a bit above the water. */
+  forRoads = (x, y) => Math.max(this.natural(x, y), (this.land.water ?? -1e9) + .62);
   setRoads(roads) {
     this.roads = roads; const cells = this.cells; cells.clear(); this.box = [1e9, 1e9, -1e9, -1e9];
     for (const e of roads.edges) { let last = null; for (let i = 0; i < e.n; i++) { const x = e.x[i], y = e.y[i], b = this.box; b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); const r = REACH + e.half + 4; for (let cy = floor((y - r) / CELL); cy <= floor((y + r) / CELL); cy++) for (let cx = floor((x - r) / CELL); cx <= floor((x + r) / CELL); cx++) { const k = cx * 65536 + cy; let l = cells.get(k); if (!l) cells.set(k, l = []); last = null; for (let q = l.length - 1; q >= 0; q--) if (l[q].e === e) { last = l[q]; break; } if (last && i - last.b <= 6) last.b = i; else l.push({ e, a: i, b: i }); } } }

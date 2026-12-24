@@ -19,6 +19,10 @@ layout(std140) uniform Frame {
   vec4 uCount;    // number of lamps; quality 0..3; height of the water; 1 = a picture for the paint to mirror
 };
 `;
+/** Bent metal: up to eight blows, each pushes in what lies around it (place and radius; direction and depth), and crumples it. As dented() in native/cars.h. */
+export const BENT = `uniform vec4 uDentP[8]; uniform vec4 uDentN[8];
+void bend(int count, inout vec3 p, inout vec3 n) { vec3 q = p; for (int i = 0; i < count; i++) { vec3 d = q - uDentP[i].xyz; float r = uDentP[i].w, t = 1. - dot(d, d) / (r * r); if (t <= 0.) continue; vec3 N = uDentN[i].xyz; float deep = uDentN[i].w, f = sin(q.x * 37. + q.z * 29.) * sin(q.y * 41. - q.z * 23.); p += N * (deep * t * t * (1. + .30 * f)); n += d * (4. * deep * t / (r * r)) * dot(N, n) + vec3(sin(q.y * 53. + q.z * 31.), sin(q.z * 47. + q.x * 33.), sin(q.x * 43. + q.y * 37.)) * .42 * t * min(1., deep * 6.); } n = normalize(n); }
+`;
 export const LIGHT = FRAME + `
 uniform sampler2DShadow uShadowMap; uniform sampler3D uFilm;
 float sat(float x) { return clamp(x, 0., 1.); }
