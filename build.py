@@ -3,7 +3,7 @@
 
 The code in src/ is written as modules (import { a } from './b.js', nothing fancier). They are joined in the order in which they need each other.
 Everything in assets/ goes in as text. The finished page never loads anything from anywhere."""
-import base64, json, pathlib, re, sys
+import base64, hashlib, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC, ASSETS = ROOT / 'src', ROOT / 'assets'
@@ -98,7 +98,11 @@ def build():
     files = [x for x in files if '.woff2">' not in x]
     credits = (ROOT / 'CREDITS.md').read_text(encoding='utf-8') if (ROOT / 'CREDITS.md').exists() else ''
     out = page.replace('/*STYLE*/', css).replace('<!--FILES-->', '\n'.join(files) + f'\n<script type="text/plain" id="file:credits">{safe(credits)}</script>')
-    out = out.replace('/*CODE*/', "(() => {\n'use strict';\n" + safe(code) + '\n})();')
+    script = "(() => {\n'use strict';\n" + safe(code) + '\n})();'
+    # only this very script and this very style may run; the page may talk to nobody but the service that looks up room codes
+    print_of = lambda t: "'sha256-" + base64.b64encode(hashlib.sha256(t.encode()).digest()).decode() + "'"
+    policy = f"default-src 'none'; script-src {print_of(script)} data:; style-src {print_of(css)}; font-src data:; img-src data: blob:; connect-src data: wss://0.peerjs.com; worker-src blob: 'self'; base-uri 'none'; form-action 'none'"
+    out = out.replace('<!--POLICY-->', policy).replace('/*CODE*/', script)
     (ROOT / 'headlights.html').write_text(out, encoding='utf-8')
     return len(out.encode()), len(code)
 

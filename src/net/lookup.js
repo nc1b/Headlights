@@ -1,7 +1,8 @@
 // How two computers that only know six digits find each other. They need somebody who introduces them; after that they talk directly.
 // 1. Windows on the same computer find each other by themselves. 2. Everybody else through PeerJS's free public service (0.peerjs.com): it passes on where the computers are, nothing of the game goes through it.
 // 3. Without any service: an invitation as a piece of text that one hands over by oneself (see pack / unpack below).
-const HOST = 'wss://0.peerjs.com/peerjs', rnd = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => (x % 36).toString(36)).join('');
+// The service only passes on what looks exactly like PeerJS's own messages, and hangs up on everything else.
+const LINE = 'dc_headlights', HOST = 'wss://0.peerjs.com/peerjs', rnd = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => (x % 36).toString(36)).join('');
 export const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
 
 /** One's own address at the introducers. onWord(from, kind, data) */
@@ -17,11 +18,11 @@ export class Lookup {
     return new Promise((ok) => {
       let over = false; const end = (v) => { if (!over) { over = true; clearTimeout(t); this.online = v === 'ok'; ok(v); } }, t = setTimeout(() => { end('unreachable'); this.ws?.close(); }, wait);
       try { this.ws = new WebSocket(`${HOST}?key=peerjs&id=${encodeURIComponent(this.id)}&token=${rnd(10)}&version=1.5.4`); } catch { return end('unreachable'); }
-      this.ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.type === 'OPEN') { clearInterval(this.beat); this.beat = setInterval(() => { if (this.ws?.readyState === 1) this.ws.send('{"type":"HEARTBEAT"}'); }, 5000); end('ok'); } else if (m.type === 'ID-TAKEN') end('taken'); else if (m.type === 'ERROR') end('unreachable'); else if (m.type === 'EXPIRE') this.onWord(String(m.src ?? ''), 'nobody'); else if ((m.type === 'OFFER' || m.type === 'ANSWER' || m.type === 'CANDIDATE') && typeof m.src === 'string' && m.payload?.hl === 1) this.onWord(m.src, m.type === 'OFFER' ? 'offer' : m.type === 'ANSWER' ? 'answer' : 'way', m.payload.d); };
+      this.ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.type === 'OPEN') { clearInterval(this.beat); this.beat = setInterval(() => { if (this.ws?.readyState === 1) this.ws.send('{"type":"HEARTBEAT"}'); }, 5000); end('ok'); } else if (m.type === 'ID-TAKEN') end('taken'); else if (m.type === 'ERROR') end('unreachable'); else if (m.type === 'EXPIRE') this.onWord(String(m.src ?? ''), 'nobody'); else if (typeof m.src === 'string' && m.payload?.connectionId === LINE) { if (m.type === 'OFFER' || m.type === 'ANSWER') this.onWord(m.src, m.type.toLowerCase(), { sdp: m.payload.sdp?.sdp }); else if (m.type === 'CANDIDATE') this.onWord(m.src, 'way', m.payload.candidate); } };
       this.ws.onerror = () => end('unreachable'); this.ws.onclose = () => { const was = this.online; this.online = false; clearInterval(this.beat); end('unreachable'); if (was && !this.closed) this.onGone?.(); };
     });
   }
-  say(to, kind, data, local) { if (local) this.bc?.postMessage({ to, from: this.id, kind, data }); else if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ type: { offer: 'OFFER', answer: 'ANSWER', way: 'CANDIDATE' }[kind], dst: to, payload: { hl: 1, d: data, type: 'data', connectionId: 'hl' } })); }
+  say(to, kind, data, local) { if (local) this.bc?.postMessage({ to, from: this.id, kind, data }); else if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ type: { offer: 'OFFER', answer: 'ANSWER', way: 'CANDIDATE' }[kind], dst: to, payload: { type: 'data', connectionId: LINE, ...(kind === 'way' ? { candidate: data } : { sdp: { type: kind, sdp: data.sdp } }), ...(kind === 'offer' ? { label: LINE, reliable: true, serialization: 'raw' } : {}) } })); }
   close() { this.closed = true; clearInterval(this.beat); try { this.ws?.close(); } catch { /* closed already */ } try { this.bc?.close(); } catch { /* same */ } this.ws = this.bc = null; }
 }
 export const guestId = () => 'headlights-g-' + rnd(16), roomId = (code) => 'headlights-r-' + code;
