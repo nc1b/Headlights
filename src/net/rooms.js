@@ -3,9 +3,9 @@
 import { Lookup, ICE, guestId, roomId, packInvite, unpackInvite } from './lookup.js';
 import { clean6 } from '../world/code.js';
 import { cleanCar, cleanPerson } from '../game/looks.js';
-export const MOST = 10, VERSION = 1;
+export const MOST = 20, VERSION = 2;
 /** What guests may say to everybody; what they may ask of the host; what only the host says. */
-const PASSED = new Set(['look', 'say', 'pin', 'fell', 'blow', 'whole']), ASKED = new Set(['lead', 'can', 'line', 'hit', 'down', 'seat']), SAID = new Set(['rules', 'round', 'state', 'hurt', 'over', 'seats']);
+const PASSED = new Set(['look', 'say', 'pin', 'fell', 'blow', 'whole', 'shot']), ASKED = new Set(['lead', 'can', 'line', 'hit', 'down', 'seat']), SAID = new Set(['rules', 'round', 'state', 'hurt', 'over', 'seats', 'mon']);
 const dice = (n) => [...crypto.getRandomValues(new Uint32Array(n))].map((x) => x % 10).join('');
 
 export class Rooms {
@@ -35,7 +35,7 @@ export class Rooms {
   ways(l) { for (const c of l.waiting.splice(0, 40)) l.pc.addIceCandidate(c).catch(() => {}); }
 
   // ---- coming and going
-  reset() { this.visit++; for (const l of [...this.links]) this.drop(l); for (const id of [...this.players.keys()]) this.gone(id, true); this.lookup?.close(); this.lookup = null; clearInterval(this.asking); this.role = this.code = this.joining = this.clock = null; this.inside = this.locked = false; this.me.id = 0; }
+  reset() { this.visit++; clearTimeout(this.posting); this.posting = 0; for (const l of [...this.links]) this.drop(l); for (const id of [...this.players.keys()]) this.gone(id, true); this.lookup?.close(); this.lookup = null; clearInterval(this.asking); this.role = this.code = this.joining = this.clock = null; this.inside = this.locked = false; this.me.id = 0; }
   end(why) { const j = this.joining; this.reset(); if (j) j.no(new Error(why)); else this.tell('ended', why); this.tell('change'); }
   leave() { const j = this.joining; this.reset(); j?.no(new Error('left')); this.tell('change'); }
   /** Opens a room. Gives the code; `online` says whether others can look it up. */
@@ -62,7 +62,7 @@ export class Rooms {
   gone(id, quiet) { const p = this.players.get(id); if (!p) return; this.players.delete(id); this.tell('gone', p, quiet); if (this.role === 'host') this.all({ k: 'bye', id }); }
   all(m, but) { const s = JSON.stringify(m); for (const l of this.links) if (l.open && l.id !== null && l !== but) l.say(s); }
   heard(l, data) {
-    if (l.over || typeof data !== 'string' || data.length > 12000) return; const now = performance.now(); if (now - l.since > 1000) { l.since = now; l.count = 0; } if (++l.count > (this.role === 'host' ? 60 : 240)) return; let m; try { m = JSON.parse(data); } catch { return; } if (!m || typeof m !== 'object' || typeof m.k !== 'string') return;
+    if (l.over || typeof data !== 'string' || data.length > (this.inside ? 12000 : 48000)) return; /* the welcome tells of up to 19 others */ const now = performance.now(); if (now - l.since > 1000) { l.since = now; l.count = 0; } if (++l.count > (this.role === 'host' ? 60 : 240)) return; let m; try { m = JSON.parse(data); } catch { return; } if (!m || typeof m !== 'object' || typeof m.k !== 'string') return;
     if (this.role === 'host') this.fromGuest(l, m); else if (this.role === 'guest') this.fromHost(l, m);
   }
   fromGuest(l, m) {
@@ -83,8 +83,11 @@ export class Rooms {
   send(m) { if (this.role === 'host') this.all({ ...m, from: 0 }); else if (this.inside) this.links[0]?.say(m); }
   /** Places: a few bytes, many times a second. The first byte says what they are, the second whose. */
   move(buf, as = this.me.id) { const u = new Uint8Array(buf); u[1] = this.role === 'host' ? as : this.me.id; if (this.role === 'host') { for (const l of this.links) this.pass(l, buf); } else if (this.inside) this.pass(this.links[0], buf); }
-  pass(l, buf) { if (!l?.open || l.id === null || l.places.readyState !== 'open' || l.places.bufferedAmount > 30000) return; if (l.slow && (l.odd = !l.odd)) return; try { l.places.send(buf); } catch { /* full */ } }
-  moved(l, buf) { if (l.over || buf.byteLength < 8 || buf.byteLength > 1200) return; const u = new Uint8Array(buf); if (this.role === 'host') { if (l.id === null || u[0] === 2) return; u[1] = l.id; for (const o of this.links) if (o !== l) this.pass(o, buf); } if (u[1] !== this.me.id || u[0] === 2) this.tell('places', new DataView(buf), u[1]); }
+  pass(l, buf) { if (!l?.open || l.id === null) return; if (this.role !== 'host') { this.put(l, buf); return; } (l.pack ??= []).push(buf); if (l.pack.length > 40) l.pack.shift(); if (!this.posting) this.posting = setTimeout(() => this.post(), 18); }
+  /** The host collects for a moment what goes to each guest: with 20 people one parcel instead of thirty letters. 9, how many; then of each its length and itself. */
+  post() { this.posting = 0; for (const l of this.links) { const p = l.pack; if (!p?.length) continue; l.pack = []; if (l.slow && (l.odd = !l.odd)) continue; if (p.length === 1) { this.put(l, p[0]); continue; } for (let i = 0; i < p.length;) { let n = 2, j = i; while (j < p.length && n + 2 + p[j].byteLength < 1150) n += 2 + p[j++].byteLength; if (j === i) { i++; continue; } const b = new Uint8Array(n), d = new DataView(b.buffer); b[0] = 9; b[1] = j - i; let o = 2; for (; i < j; i++) { d.setUint16(o, p[i].byteLength); b.set(new Uint8Array(p[i]), o + 2); o += 2 + p[i].byteLength; } this.put(l, b.buffer); } } }
+  put(l, buf) { if (l.places.readyState !== 'open' || l.places.bufferedAmount > 30000) return; try { l.places.send(buf); } catch { /* full */ } }
+  moved(l, buf) { if (l.over || buf.byteLength < 8 || buf.byteLength > 1200) return; const u = new Uint8Array(buf); if (u[0] === 9) { if (this.role === 'host') return; const d = new DataView(buf); for (let i = 0, o = 2; i < u[1] && o + 2 < buf.byteLength; i++) { const n = d.getUint16(o); if (n < 8 || o + 2 + n > buf.byteLength || u[o + 2] === 9) return; this.moved(l, buf.slice(o + 2, o + 2 + n)); o += 2 + n; } return; } if (this.role === 'host') { if (l.id === null || u[0] === 2) return; u[1] = l.id; for (const o of this.links) if (o !== l) this.pass(o, buf); } if (u[1] !== this.me.id || u[0] === 2) this.tell('places', new DataView(buf), u[1]); }
 
   /** Would rooms work here? good: yes; near: perhaps only within this network; unreachable: the lookup is blocked. */
   async test() { if (this.role) return 'good'; const l = new Lookup(guestId(), () => {}, null), how = await l.open(8000); l.close(); if (how !== 'ok') return 'unreachable'; if (typeof RTCPeerConnection !== 'function') return 'unreachable'; const pc = new RTCPeerConnection(ICE), out = await new Promise((ok) => { const t = setTimeout(() => ok(false), 6000); pc.onicecandidate = (e) => { if (!e.candidate) { clearTimeout(t); ok(false); } else if (/ typ (srflx|relay)/.test(e.candidate.candidate)) { clearTimeout(t); ok(true); } }; pc.createDataChannel('x'); pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(() => ok(false)); }); pc.close(); return out ? 'good' : 'near'; }
