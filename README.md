@@ -9,8 +9,8 @@ A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt 
 ## Play
 
 1. Open [`headlights.html`](headlights.html) here on GitHub and press the download arrow (*Download raw file*, top right).
-2. Double-click the file. It needs an up-to-date browser. It is tested in Chrome's engine (Chrome, Edge, Chromebooks); Firefox and Safari should work too.
-3. That's all. The file is the whole game (16 MB) and starts without internet.
+2. Double-click the file. It needs an up-to-date browser, but no graphics card. It is tested in Chrome's engine (Chrome, Edge, Chromebooks) and in Firefox; Safari should work too.
+3. That's all. The file is the whole game (17 MB) and starts without internet.
 
 Give the same file to your friends. Everybody needs the same version.
 
@@ -63,9 +63,17 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 
 ![Thirteen cars](docs/cars.jpg)
 
-## Weak computers
+## Weak computers, and browsers without 3D
 
-It measures what your computer can do and picks one of four levels of detail. On the lowest, a night drive is about 100 draw calls and 75,000 triangles. If it stutters it draws fewer pixels. Without any graphics card the processor draws a coarser picture: in a test with four processor cores about 30 pictures a second on a night drive, 13 in a daytime race with six cars.
+It measures what your computer can do and picks one of four levels of detail. If it stutters, it draws fewer pixels.
+
+Many schools switch 3D (WebGL) off in their browsers, and a browser without a graphics card has none either. Then the game draws with the processor alone. For that it has a drawing engine of its own (`native/`), which works in several threads and shows the same worlds, cars and monsters. It also takes over when a graphics card is hopelessly slow or its driver fails. Left WebGL, right the processor alone:
+
+![The same moment twice: a car on a forest road at night](docs/both.jpg)
+
+Measured without any graphics card, in a window of 1366 × 768: with four processor cores at 2.1 GHz 47 to 60 pictures a second, also in a daytime race with six cars; with only two of these cores 43 to 57, and a coarser picture.
+
+*Settings → This computer* says what draws on yours, *Settings → Picture* lets you choose. A browser that allows neither WebGL nor WebAssembly can't show the drive; reading the map for a friend works there too.
 
 ## Build
 
@@ -73,13 +81,13 @@ It measures what your computer can do and picks one of four levels of detail. On
 python3 build.py
 ```
 
-joins everything in `src/` and `assets/` into `headlights.html`. It needs nothing but Python 3.
+joins everything in `src/` and `assets/` into `headlights.html`. It needs nothing but Python 3. Only after a change in `native/`, run `native/build.sh` first (clang and wasm-ld).
 
 ```bash
 node test/all.mjs
 ```
 
-builds and tests: worlds, cars, rules, sound, simulated beginners at the wheel, and whole rounds in a browser (Node 22, [Playwright](https://playwright.dev) with Chromium). About a minute.
+builds and tests: worlds, cars, rules, sound, simulated beginners at the wheel, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down (Node 22, [Playwright](https://playwright.dev) with Chromium). One to two minutes.
 
 | | |
 | --- | --- |
@@ -87,6 +95,7 @@ builds and tests: worlds, cars, rules, sound, simulated beginners at the wheel, 
 | `src/car` | tyres, engine, gears, the computer driver |
 | `src/game` | rules, rounds, monsters, way-finding, camera |
 | `src/gl` | drawing (WebGL 2, no library) |
+| `src/soft`, `native` | drawing without WebGL: our own engine, written in C, built to WebAssembly |
 | `src/net` | rooms (WebRTC, no library) |
 | `src/audio` | every sound, computed |
 | `src/ui` | menus, display, map |
