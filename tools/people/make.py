@@ -80,6 +80,8 @@ def islands(n, T): # which corners hang together
         return a
     for a, b, c in T: x = f(a); r[f(b)] = x; r[f(c)] = x
     return np.array([f(i) for i in range(n)])
+CELL = {'race': (0, 0, .5, 1), 'sweater': (.5, 0, .25, .5), 'jacket': (.75, 0, .25, .5), 'shirt': (.5, .5, .25, .5), 'overalls': (.75, .5, .25, .5)} # where each pattern lies in clothes.webp (tools/people/cloth.py): from the left, from above, wide, high
+HAND = 14
 ZONE = {'skin': 0, 'top': 1, 'legs': 2, 'shoes': 3, 'sole': 4, 'shirt': 5, 'tie': 6, 'hair': 7, 'eye': 8, 'socks': 9}
 parts, meta = [], {'bones': BONES, 'parent': PARENT, 'zones': ZONE, 'people': {}, 'hair': {}}
 
@@ -102,17 +104,29 @@ def split(T, UV, n_uv): # corners with their own place in the picture
     key, inv = np.unique(T.ravel() * n_uv + UV.ravel(), return_inverse=True); return key // n_uv, key % n_uv, inv.reshape(-1, 3)
 
 
-SUITS = [('sweater', 'male_casualsuit02', 3400), ('jacket', 'male_casualsuit05', 3800), ('shirt', 'male_casualsuit04', 3000), ('suit', 'male_elegantsuit01', 4200), ('overalls', 'male_worksuit01', 3600)]
+def lay(P, T, U, vt, Q, R): # places in the pattern for the thinned triangles: each one stays within one piece of it. Corners between two pieces come twice
+    ch = islands(len(vt), U)[U[:, 0]]; pts = [tuple(p) for p in P]; whole = BVHTree.FromPolygons(pts, [tuple(map(int, t)) for t in T]); own = {c: (k := np.flatnonzero(ch == c), BVHTree.FromPolygons(pts, [tuple(map(int, T[i])) for i in k])) for c in np.unique(ch)}; key, vert, uv, ix = {}, [], [], np.zeros_like(R)
+    for r, t in enumerate(R):
+        c = ch[whole.find_nearest(Vector(Q[t].mean(0)))[2]]; k, tree = own[c]
+        for a in range(3):
+            if (t[a], c) not in key: q, _, i, _ = tree.find_nearest(Vector(Q[t[a]])); f = k[i]; A, B, C = P[T[f]]; e, g, h = B - A, C - A, np.array(q) - A; d = np.array([[e @ e, e @ g], [e @ g, g @ g]]); w = np.linalg.solve(d + np.eye(2) * 1e-14, [e @ h, g @ h]); w = np.clip(np.array([1 - w.sum(), *w]), 0, 1); w /= w.sum(); key[t[a], c] = len(vert); vert.append(t[a]); uv.append(w @ vt[U[f]])
+            ix[r, a] = key[t[a], c]
+    uv = np.array(uv) % 1.0000001; return np.array(vert), ix, np.stack([uv[:, 0], 1 - uv[:, 1]], 1)
+
+
+SUITS = [('race', 'male_casualsuit02', 3400), ('sweater', 'male_casualsuit02', 3400), ('jacket', 'male_casualsuit05', 3800), ('shirt', 'male_casualsuit04', 3000), ('suit', 'male_elegantsuit01', 4200), ('overalls', 'male_worksuit01', 3600)]
 for sex in ('male', 'female'):
     V = body(sex); G = game(V); low = G[[a for q in BODY for a, _ in q], 2].min(); G[:, 2] -= low; J = {}
     for b, n in JOINT.items(): J[b] = G[SKEL['joints'][SKEL['bones'][n]['head']]].mean(0)
     joints = [J[b].round(4).tolist() for b in BONES]; eyes = [G[SKEL['joints'][k]].mean(0) for k in SKEL['joints'] if re.match(r'eye\.[LR]_+head|eye\.[LR]____head', k)]; person = {'joints': joints, 'suits': {}, 'tall': float(G[[a for q in BODY for a, _ in q], 2].max())}
     hid = lambda name: clo(PACK / 'clothes' / name / f'{name}.mhclo')
-    def cloth(name, zone_of, want):
+    def cloth(name, zone_of, want, tuck=False):
         c = hid(name); v, vt, f, _ = read_obj(next((PACK / 'clothes' / name).glob('*.obj'))); P0 = fit(c, V); P = game(P0); P[:, 2] -= low; T, U = tri(f); Wc = (W[c[1]] * np.abs(c[2])[:, :, None]).sum(1); Wc /= Wc.sum(1, keepdims=True) + 1e-9; im = np.asarray(Image.open(next((PACK / 'clothes' / name).glob('*diffuse.png'))).convert('RGB').resize((1024, 1024), Image.LANCZOS)).astype(float) / 255; col = np.zeros((len(P), 3)); cnt = np.zeros(len(P)); px = np.clip((vt[U.ravel()] * [1, -1] + [0, 1]) % 1 * 1023, 0, 1023).astype(int); np.add.at(col, T.ravel(), im[px[:, 1], px[:, 0]]); np.add.at(cnt, T.ravel(), 1); col /= np.maximum(cnt, 1)[:, None]; isl = islands(len(P), T); Z = np.zeros(len(P), int); S = np.zeros(len(P)); lum = col @ [.3, .6, .1]
         for k in np.unique(isl): m = isl == k; z = zone_of(P[m], col[m]); Z[m] = ZONE[z] if isinstance(z, str) else z; S[m] = .5 * lum[m] / (np.median(lum[m]) + .02)
         if name == 'male_elegantsuit01': up = P[:, 2] > J['pelvis'][2]; Z[up & (lum > .42)] = ZONE['shirt']; Z[up & (lum <= .42) & (np.abs(P[:, 0]) < .045) & (P[:, 2] > J['spine'][2]) & (col[:, 2] > col[:, 0] * 1.25)] = ZONE['tie']; S[Z == ZONE['shirt']] = .5
-        Q, R = thin(P, T, want); from scipy.spatial import cKDTree; near = cKDTree(P).query(Q)[1]; return Q, R, Z[near], np.clip(S[near], .12, 1), nearest(Q, P, Wc), c[4]
+        if tuck: # one piece: what hangs over the trousers goes into them, below the belt
+            low_ = Z == ZONE['legs']; rim = np.percentile(P[low_, 2], 99.7) - .035; mid = P[low_ & (P[:, 2] > rim - .05)].mean(0); k = np.clip((rim + .03 - P[:, 2]) / .05, 0, 1) * ~low_ * (np.abs(P[:, 0]) < .26); r = P[:, :2] - mid[:2]; P[:, :2] -= r / (np.linalg.norm(r, axis=1)[:, None] + 1e-9) * (k * .055)[:, None]
+        Q, R = thin(P, T, want); from scipy.spatial import cKDTree; near = cKDTree(P).query(Q)[1]; return Q, R, Z[near], np.clip(S[near], .12, 1), nearest(Q, P, Wc), c[4], (P, T, U, vt)
     legs_top = J['pelvis'][2] + .06
     def zones(name):
         def f(p, c):
@@ -127,8 +141,13 @@ for sex in ('male', 'female'):
         return f
     shoe = cloth('shoes05', lambda p, c: 'shoes', 1100); sz = shoe[0][:, 2]; shoe = (*shoe[:2], np.where(sz > .105, ZONE['socks'], np.where(sz < .022, ZONE['sole'], ZONE['shoes'])), *shoe[3:])
     for name, src, want in SUITS:
-        Q, R, Z, S, Wq, hide = cloth(src, zones(name), want); T, U = tri(BODY); gone = np.zeros(len(G), bool); gone[list((hide | shoe[5]) & set(range(len(G))))] = True; T = T[~gone[T].all(1)]; head = G[:, 2] > J['neck'][2] + .015; body_T = T[~head[T].any(1)]; P2, T2 = thin(G, body_T, 1900)
-        allP = np.concatenate([Q, shoe[0], P2]); allT = np.concatenate([R, shoe[1] + len(Q), T2 + len(Q) + len(shoe[0])]); allZ = np.concatenate([Z, shoe[2], np.zeros(len(P2), int)]); allS = np.concatenate([S, shoe[3], np.full(len(P2), .5)]); allW = np.concatenate([Wq, shoe[4], nearest(P2, G[:13380], W[:13380])]); person['suits'][name] = emit(allP, allT, normals(allP, allT), allZ, allS, allW)
+        Q, R, Z, S, Wq, hide, raw = cloth(src, zones(name), want, name == 'race'); T, U = tri(BODY); gone = np.zeros(len(G), bool); gone[list((hide | shoe[5]) & set(range(len(G))))] = True; T = T[~gone[T].all(1)]; head = G[:, 2] > J['neck'][2] + .015; body_T = T[~head[T].any(1)]; P2, T2 = thin(G, body_T, 1900)
+        allP = np.concatenate([Q, shoe[0], P2]); allT = np.concatenate([R, shoe[1] + len(Q), T2 + len(Q) + len(shoe[0])]); hand = np.abs(P2[:, 0]) > .30; # arms and hands, not the neck
+        allZ = np.concatenate([Z, shoe[2], np.where(hand, HAND, 0)]); allS = np.concatenate([S, shoe[3], np.where(hand, 1, .5)]); allW = np.concatenate([Wq, shoe[4], nearest(P2, G[:13380], W[:13380])]); allN = normals(allP, allT); uv = np.zeros((len(allP), 2))
+        if name in CELL: # with a pattern of its own the light on the cloth comes from there
+            x, y, w, h = CELL[name]; vert, ix, q = lay(*raw, Q, R); more = np.arange(len(Q), len(allP)); pick = np.concatenate([vert, more]); allT = np.concatenate([ix, allT[len(R):] - len(Q) + len(vert)]); uv = np.concatenate([q * [w, h] + [x, y], np.zeros((len(more), 2))]); allS[:len(Q)] = .5; allP, allN, allZ, allS, allW = (k[pick] for k in (allP, allN, allZ, allS, allW))
+            if sex == 'male' and len(sys.argv) > 4: np.savez(pathlib.Path(sys.argv[4]) / f'{name}.npz', P=raw[0], T=raw[1], U=raw[2], vt=raw[3], bones=BONES, joints=np.array(joints), src=src)
+        person['suits'][name] = emit(allP, allT, allN, allZ, allS, allW, uv)
         print(sex, name, len(allT), 'triangles', np.bincount(allZ, minlength=10).tolist(), flush=True)
     # the head, with its place in the picture of the skin
     T, U = tri(BODY); keep = (G[T][:, :, 2] > J['neck'][2] - .012).all(1); T, U = T[keep], U[keep]; isl = islands(len(G), T); big = np.bincount(isl[T[:, 0]]).argmax(); k = isl[T[:, 0]] == big; T, U = T[k], U[k]; Q, R = thin(G, T, 2300); src = np.unique(T); from scipy.spatial import cKDTree

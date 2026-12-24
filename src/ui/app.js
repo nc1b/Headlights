@@ -8,7 +8,7 @@ import { Crew } from '../soft/crew.js';
 import { Rooms } from '../net/rooms.js';
 import { Sound } from '../audio/sound.js';
 import { Input, keyName } from '../game/input.js';
-import { cleanCar, cleanPerson, cleanWords, PERSON0 } from '../game/looks.js';
+import { cleanCar, cleanPerson, renewed, cleanWords, PERSON0 } from '../game/looks.js';
 import { cleanRules, MODES } from '../game/rules.js';
 import { magic } from '../game/magic.js';
 import { Match, seatsFor, buildWorld } from '../game/match.js';
@@ -34,7 +34,7 @@ function power() { try { const gl = document.createElement('canvas').getContext(
 
 export class App {
   constructor(root) {
-    this.root = root; this.settings = kept('settings', cleanSettings); this.own = kept('rules', (r) => cleanRules(r?.code === '007184' ? { ...r, code: undefined } : r)); /* the world that everybody began with until the pictures got better */ this.shared = null; this.me = { car: kept('car', cleanCar), person: kept('person', (p) => cleanPerson(p ?? { ...PERSON0, name: '' })) }; this.input = new Input(); this.rooms = new Rooms(); Object.assign(this.rooms.me, this.me); this.sound = new Sound(this.settings.volume); this.picks = {}; this.leader = 0; this.tab = null; this.match = null; this.hud = null; this.fps = 60; this.solo_ = 0; this.time = 0; this.hintT = 0; this.touchy = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; this.best = kept('best', (b) => (b && typeof b === 'object' && !Array.isArray(b) ? b : {})); this.net = null; this.silent = 0; this.pageBox = el('div.pages'); this.cockpit = new Cockpit(); this.cockpit.onhide = (m) => this.scene?.gfx.hide?.(m); this.cockpit.when = (f) => { const g = this.scene?.gfx; if (g?.own) g.then(f); else f(); }; this.wire();
+    this.root = root; this.settings = kept('settings', cleanSettings); this.own = kept('rules', (r) => cleanRules(r?.code === '007184' ? { ...r, code: undefined } : r)); /* the world that everybody began with until the pictures got better */ this.shared = null; this.me = { car: kept('car', cleanCar), person: kept('person', (p) => cleanPerson(renewed(p) ?? { ...PERSON0, name: '' })) }; this.input = new Input(); this.rooms = new Rooms(); Object.assign(this.rooms.me, this.me); this.sound = new Sound(this.settings.volume); this.picks = {}; this.leader = 0; this.tab = null; this.match = null; this.hud = null; this.fps = 60; this.solo_ = 0; this.time = 0; this.hintT = 0; this.touchy = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; this.best = kept('best', (b) => (b && typeof b === 'object' && !Array.isArray(b) ? b : {})); this.net = null; this.silent = 0; this.pageBox = el('div.pages'); this.cockpit = new Cockpit(); this.cockpit.onhide = (m) => this.scene?.gfx.hide?.(m); this.cockpit.when = (f) => { const g = this.scene?.gfx; if (g?.own) g.then(f); else f(); }; this.wire();
   }
   get rules() { return this.shared ?? this.own; } get leads() { return !this.rooms.role || this.leader === this.rooms.me.id; } get showFps() { return this.settings.fps; }
   get leaderName() { const p = this.rooms.everybody().find((q) => q.id === this.leader); return p?.person?.name ?? 'the leader'; }

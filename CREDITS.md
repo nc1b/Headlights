@@ -8,6 +8,7 @@
 * **Models and pictures, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).** "Trollvei 84 by @matthewabides", https://github.com/matthewthedude/rallybench. All of it was changed, by the scripts in `tools/rally/` and `tools/convert/`:
   * *The VARG R4*: body, wheels, lamps, inside. Reduced from 180,000 triangles to 13,000, laid out anew, its surface painted on to two pictures. Other colours and patterns can be put on it.
   * *The cockpit*: drawn once from two seats in full detail, as pictures of colour and of light, which the game mixes. The driver, the wheel, the gear lever and the handbrake were reduced and painted anew.
+  * *The race helmet* that people wear is the driver's: reduced, its colours can be changed. The race suit was painted anew after the driver's: stripes, badges and names are RallyBench's.
   * *The forest*: trees and undergrowth photographed from the side, in the numbers in which they grow there. Trunks, stones and dead wood as models, thinned out.
   * *The road*: 64 metres of the Trollvei with its cracks, repairs, sand, needles and puddles as one picture; the line of the road.
   * *Six kinds of forest floor*, made smaller; the table of colours of the film.
@@ -21,7 +22,7 @@ From [Poly Haven](https://polyhaven.com), public domain (CC0). Every page there 
 
 ## People: MakeHuman
 
-Bodies, faces, hair and clothes were made from the free models of the [MakeHuman community](http://www.makehumancommunity.org), public domain (CC0). They were thinned out, dressed, coloured and given simpler bones by `tools/people/make.py`.
+Bodies, faces, hair and clothes were made from the free models of the [MakeHuman community](http://www.makehumancommunity.org), public domain (CC0). They were thinned out, dressed and given simpler bones by `tools/people/make.py`; folds, seams and fabric of the clothes were turned into one picture that takes any colours by `tools/people/cloth.py`.
 
 ## Made for this game
 
