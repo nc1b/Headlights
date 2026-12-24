@@ -8,6 +8,7 @@ static struct {
 } F;
 #define FAR_LAMPS 14.f
 static int W, H, X0, X1, ST; // the whole picture; the columns that are ours; pixels from one row to the next
+static u8 *WB; // how much a wet place mirrors: up to 178 a film of water, 255 a puddle; only where FB carries the mark (its highest bit)
 static u32 *FB; static float *ZB; // [y * ST + x - X0]; depth is 1 / distance, 0 = nothing there
 static float KX, KY, CX, CY, IKX, IKY;
 static const f4 RAMP = { 0, 1, 2, 3 };
@@ -35,11 +36,29 @@ INL f4 lampAt(const Lamp *l, f4 X, f4 Y, f4 Z, f4 *Lx, f4 *Ly, f4 *Lz) {
 /** Which lamps can reach a ball at all? */
 static int reach(float x, float y, float z, float r, const Lamp **list, int merge) { int n = 0; for (int i = 0; i < F.n; i++) { const Lamp *l = &F.l[i]; if (merge && F.pair >= 0) { if (i == F.pair) l = &F.both; else if (i == F.pair + 1) continue; } float dx = x - l->x, dy = y - l->y, dz = z - l->z, d = root1(dx * dx + dy * dy + dz * dz); if (d - r > l->reach) continue; if (!l->bulb && dx * l->fx + dy * l->fy + dz * l->fz < -r) continue; list[n++] = l; } return n; }
 
+/** Offsets that hide the edges of pixels: looks smooth and costs next to nothing. The same irregular grain as in the film below, because the eye finds every regular grid at once. dithX: the column that is being worked on. */
+static float GRAIN[64][68]; static int dithX;
+INL f4 dith(int y) { return *(const f4u *)(GRAIN[y & 63] + (dithX & 63)); }
+INL f4 dith2(int y) { return *(const f4u *)(GRAIN[(y + 37) & 63] + ((dithX + 20) & 63)); }
+
 typedef struct { f4 r, g, b, a; } C4;
 /** Light is kept in 3 x 10 bits, as its root: dark places need the finer steps. */
 INL i4 pack(f4 r, f4 g, f4 b) { r = root(vmin(vmax(r, S(0)) * .125f, S(1))) * 1023.f; g = root(vmin(vmax(g, S(0)) * .125f, S(1))) * 1023.f; b = root(vmin(vmax(b, S(0)) * .125f, S(1))) * 1023.f; return ri(r) | (ri(g) << 10) | (ri(b) << 20); }
 INL C4 unpack(i4 c) { const float k = 2.8284271f / 1023.f; f4 r = CV(c & 1023) * k, g = CV((c >> 10) & 1023) * k, b = CV((c >> 20) & 1023) * k; return (C4){ r * r, g * g, b * b, S(1) }; }
-/** From light (its root, times the root of the exposure) to what a screen shows: a close fit of the curve in src/gl/light.glsl.js. */
-INL f4 shine(f4 s) { s = vmin(s, S(3.f)); return vmin(s * (SH1 + s * (SH2 + s * SH3)) / (1.f + s * (SH4 + s * (SH5 + s * SH6))), S(1)); }
+/** Share of the sky's light on a surface that looks up so far: from the sides much less comes in the wood than from above. */
+INL f4 dome(f4 nz) { f4 h = vmax(nz * .5f + .5f, S(0)); return h * root(h); }
+INL float dome1(float nz) { float h = fmax1(nz * .5f + .5f, 0); return h * root1(h); }
+// ---- the film (src/core/film.js): a cube of colours, looked up at the fourth root of the light. Between its points we jump to and fro at random, which costs nothing
+static u32 *cube; static int cubeN; static float cubeK, CF[6];  static int grainAt;
+static void grainInit(void) { static float w[64][64], q[64][64], v[4096]; static u16 at[4096]; u32 r = 7; for (int i = 0; i < 4096; i++) { r = r * 1664525u + 1013904223u; w[i >> 6][i & 63] = (r >> 8) / 16777216.f; } for (int k = 0; k < 6; k++) { for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) { float s = -w[y][x]; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) s += w[(y + j) & 63][(x + i) & 63]; q[y][x] = w[y][x] + (w[y][x] - s * .125f) * .35f; } for (int i = 0; i < 4096; i++) { v[i] = q[i >> 6][i & 63]; at[i] = i; } for (int gap = 2048; gap; gap >>= 1) for (int i = gap; i < 4096; i++) { u16 a = at[i]; int j = i; while (j >= gap && v[at[j - gap]] > v[a]) { at[j] = at[j - gap]; j -= gap; } at[j] = a; } for (int i = 0; i < 4096; i++) w[at[i] >> 6][at[i] & 63] = i / 4096.f; } for (int y = 0; y < 64; y++) for (int x = 0; x < 68; x++) GRAIN[y][x] = w[y][x & 63] - .5f; }
+/** How grey becomes bright on the film, 0..255; s: root of light times exposure. */
+INL f4 greys(f4 s) { s = vmin(s, S(2.56f)); return 255.f * s * (CF[0] + s * (CF[1] + s * CF[2])) / (1.f + s * (CF[3] + s * (CF[4] + s * CF[5]))); }
+/** r, g, b: roots of light times exposure; d: grain, +-.5. The cube holds only what colours add to the greys, so jumping between its points can't be seen. */
+INL i4 develop(f4 r, f4 g, f4 b, f4 d) {
+  const f4 o = S(0), n = S(cubeN - 1), k = S(cubeK), e = S(1.f / .9f), w = d - 64.f; i4 i = ri(vmin(vmax(root(r) * k + d, o), n)), j = ri(vmin(vmax(root(g) * k + d, o), n)), h = ri(vmin(vmax(root(b) * k + d, o), n)), q = (h * cubeN + j) * cubeN + i, v = { (int)cube[q[0]], (int)cube[q[1]], (int)cube[q[2]], (int)cube[q[3]] };
+  const f4 top = S(255); i4 R = ri(vmin(vmax(greys(r) + CV(v & 255) * e + w, o), top)), G_ = ri(vmin(vmax(greys(g) + CV((v >> 8) & 255) * e + w, o), top)), B = ri(vmin(vmax(greys(b) + CV((v >> 16) & 255) * e + w, o), top)); return R | (G_ << 8) | (B << 16) | (i4)I((int)0xff000000);
+}
+/** One colour as light -> 0..1 on the screen. */
+static void show3(const float *c, float *o) { if (!cube) { o[0] = o[1] = o[2] = 0; return; } i4 q = develop(S(root1(fmax1(c[0], 0) * F.exposure)), S(root1(fmax1(c[1], 0) * F.exposure)), S(root1(fmax1(c[2], 0) * F.exposure)), S(0)); for (int k = 0; k < 3; k++) o[k] = (q[0] >> (k * 8) & 255) * (1.f / 255.f); }
 INL f4 fogOf(f4 len, f4 Pz) { f4 d = len * F.fog; if (F.low > .0001f) { float k = F.low, h0 = fmax1(F.eye[2] - F.water, -4.f) * k, e = exp1(-h0); f4 dh = Pz * k, s = sel(abs4(dh) < .001f, S(e), e * (1.f - exp4(-dh)) / sel(abs4(dh) < .001f, S(1), dh)); d *= vmin(s, S(4)); } return d; }
 INL f4 glowOf(f4 m) { m = vmax(m, S(0)); f4 m2 = m * m, m4 = m2 * m2, m8 = m4 * m4, m16 = m8 * m8; return m2 * m * .35f + m16 * m16 * m8 * .65f; }

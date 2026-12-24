@@ -28,6 +28,8 @@ export class Ground {
     }
     if (all <= 0) return h.z = n; h.w = top; return h.z = mix(n, sum / all, top) - (h.over > .8 ? dip : 0);
   }
+  /** How much of the light on the road is left this far from its edge: measured in the wood of RallyBench. */
+  dusk(over, far = 6.2) { const w = this.land.wood ?? 0; if (!w || over <= 0) return 1; const q = over / far; return Math.max(.2, 1 - w * .55 * (1 - Math.exp(-q * q))); }
   /** What wheels feel besides: small bumps, stronger off the tarmac. */
   bumps(x, y, over) { const L = this.land, on = 1 - smooth(-.2, .5, over); return noise(x * 1.7, y * 1.7, 91) * mix(.03, L.roadBumps ?? .004, on) + noise(x * .31, y * .31, 92) * mix(.10, (L.roadBumps ?? .004) * 3, on); }
   /** Out of o: water (m), dirt 0..1, soft 0..1, as the tyres want to know it. */

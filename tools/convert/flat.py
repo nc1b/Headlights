@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smaller pictures of ground and road for the drawing engine without WebGL (src/soft/):   python3 tools/convert/flat.py   (needs Pillow and numpy)
+"""A smaller picture of the ground for the drawing engine without WebGL (src/soft/):   python3 tools/convert/flat.py   (needs Pillow and numpy)
 
 A page can only read the pixels of a picture safely where nothing is see-through. In ground.webp and road.webp the fourth channel is a height, though. So here it lies beside the colours, as a grey picture of its own:
 left half red, green, blue; right half the fourth channel."""
@@ -20,4 +20,3 @@ def lay(name, k, out, quality):
 
 
 lay('ground.webp', 4, 'ground-flat.webp', 88)
-lay('road.webp', 2, 'road-flat.webp', 88)

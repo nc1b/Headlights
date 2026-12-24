@@ -5,7 +5,7 @@ export function sheetOf(car, tier) { const [y0, y1, w, h] = car.box, W = PX[tier
 /** For the shader: per view how a place on the car (two of its coordinates) becomes a place on the sheet. */
 export function rectsOf(s) { const { k, W, H } = s, a = k / W, b = k / H; return [[-s.y0 * a, s.right[1] / H, a, -b], [s.y1 * a, s.left[1] / H, -a, -b], [-s.y0 * a, (s.top[1] - s.w * k) / H, a, b], [(s.front[0] + s.w * k) / W, s.front[1] / H, -a, -b], [(s.back[0] + s.w * k) / W, s.back[1] / H, a, -b]].flat(); }
 
-export const PATTERNS = ['None', 'Racing stripes', 'Side stripe', 'Two-tone', 'Flames', 'Checkers', 'Camo', 'Splash', 'Lightning', 'Stars', 'Rust', 'Patrol', 'Works'];
+export const PATTERNS = ['None', 'Racing stripes', 'Side stripe', 'Two-tone', 'Flames', 'Checkers', 'Camo', 'Splash', 'Lightning', 'Stars', 'Rust', 'Patrol', 'Works', 'Nordlys 84'];
 /** look: colours a, b, c (css), pattern, number, words on the door, plate. */
 export function paintSheet(car, look, tier) {
   const s = sheetOf(car, tier), c = document.createElement('canvas'); c.width = s.W; c.height = s.H; const g = c.getContext('2d', { willReadFrequently: false }), { k, y0, y1, w, h } = s; g.clearRect(0, 0, s.W, s.H);
@@ -27,7 +27,7 @@ export function paintSheet(car, look, tier) {
     Patrol: () => { sides(() => { g.fillStyle = b; g.fillRect(-.95, 0, 1.75, h); }); view('top', () => { g.fillStyle = b; g.fillRect(-.95, -w, 1.55, 2 * w); }); },
     Works: () => { sides(() => { g.fillStyle = b; g.beginPath(); g.moveTo(y0, 0); g.lineTo(-.2, 0); g.lineTo(y0 + L * .22, h); g.lineTo(y0, h); g.fill(); g.fillStyle = third; g.beginPath(); g.moveTo(-.2, 0); g.lineTo(0, 0); g.lineTo(y0 + L * .22 + .2, h); g.lineTo(y0 + L * .22, h); g.fill(); }); view('top', () => { g.fillStyle = third; for (const q of [-1, 1]) { g.beginPath(); g.moveTo(y1, q * w * .95); g.lineTo(y1, q * w * .6); g.lineTo(.8, 0); g.lineTo(1.15, 0); g.fill(); } g.fillStyle = b; g.fillRect(y0, -w, L * .25, 2 * w); }); },
   };
-  P[look.pattern]?.();
+  P['Nordlys 84'] = P.Works; P[look.pattern]?.();
   if (look.number) { const n = String(look.number).slice(0, 3), x = car.marks.door ?? .13, z = h * .47, r = Math.min(.26, h * .19); sides((d) => { g.fillStyle = 'rgba(240,238,230,.96)'; g.beginPath(); g.ellipse(x, z, r * 1.08, r, 0, 0, 7); g.fill(); text(n, x, z, r * 1.35, '#101114', d, '900', r * 1.7); }); view('top', () => { const [, ry] = car.spots.roof ?? [0, -.3]; g.save(); g.translate(ry, 0); g.rotate(Math.PI / 2); g.fillStyle = 'rgba(240,238,230,.96)'; g.beginPath(); g.ellipse(0, 0, r * 1.15, r * 1.15, 0, 0, 7); g.fill(); g.scale(1, -1); text(n, 0, 0, r * 1.5, '#101114', 1, '900', r * 1.9); g.restore(); }); }
   if (look.words) sides((d) => text(String(look.words).slice(0, 18), car.marks.words?.[0] ?? -1.3, car.marks.words?.[1] ?? h * .545, .125, look.wordColour ?? b, d, '800 italic', 1.25));
   // the gaps last, over everything: dark, with a softer shadow around and a thin bright edge

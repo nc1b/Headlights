@@ -13,7 +13,7 @@ static void rasterInit(void) { float **l[] = { &VR, &VU, &VW, &VX, &VY, &VZ }; f
 typedef struct { float dx[MOSTA], dy[MOSTA], zx, zy; } Slope; // how everything changes from pixel to pixel
 typedef C4 (*PixFn)(const f4 *a, f4 w, int x, int y, i4 *m, const Slope *s);
 typedef void (*TriFn)(int, int, int);
-enum { SOLID, EDGE, OVER, ADD, DARKEN };
+enum { SOLID, EDGE, OVER, ADD, DARKEN, WET }; // WET: like SOLID, and a mark that this place mirrors, how much into WB
 
 /** Four corners at once from places relative to the eye. */
 INL void corner4(int o, f4 x, f4 y, f4 z) { f4 r = x * F.R[0] + y * F.R[1] + z * F.R[2], u = x * F.U[0] + y * F.U[1] + z * F.U[2], w = x * F.D[0] + y * F.D[1] + z * F.D[2], iw = 1.f / sel(abs4(w) < 1e-6f, S(1e-6f), w); st(VR + o, r); st(VU + o, u); st(VW + o, w); st(VX + o, CX + r * iw * KX); st(VY + o, CY - u * iw * KY); st(VZ + o, iw); }
@@ -38,8 +38,8 @@ INL void triIn(PixFn fn, const int N, const int persp, const int mode, int a, in
     for (; x < xe; x += 4, X += 4, z += z4) {
       i4 m = (X >= xs) & (X < xe) & (z > ld(zp + x)); if (!any(m)) { if (live) for (int n = 0; n < N; n++) A[n] += t.s.dx[n] * 4.f; continue; } COUNT(nGroup++; nLane -= m[0] + m[1] + m[2] + m[3];)
       if (!live) { live = 1; if (!t.ready) slopes(&t, N, persp, a, b, c, ex, ey, gx, gy, iD); float fx = x + .5f - ax; for (int n = 0; n < N; n++) A[n] = S(t.a0[n] + t.s.dy[n] * py + t.s.dx[n] * fx) + t.ramp[n]; if (persp || mode != SOLID) rowOf(y); }
-      f4 w = persp ? 1.f / vmax(z, S(1e-5f)) : S(0); for (int n = 0; n < N; n++) V[n] = persp ? A[n] * w : A[n]; C4 q = fn(V, w, x, y, &m, &t.s);
-      if (mode == SOLID) { sti(cp + x, seli(m, pack(q.r, q.g, q.b), ldi(cp + x))); st(zp + x, sel(m, z, ld(zp + x))); }
+      f4 w = persp ? 1.f / vmax(z, S(1e-5f)) : S(0); for (int n = 0; n < N; n++) V[n] = persp ? A[n] * w : A[n]; dithX = x; C4 q = fn(V, w, x, y, &m, &t.s);
+      if (mode == SOLID || mode == WET) { i4 v = pack(q.r, q.g, q.b); if (mode == WET) { i4 k = ri(sat4(q.a) * 255.f); u8 *wp = WB + y * ST - X0 + x; v |= (k > 0) & (i4)I((int)0x80000000); for (int i = 0; i < 4; i++) if (m[i]) wp[i] = (u8)k[i]; } sti(cp + x, seli(m, v, ldi(cp + x))); st(zp + x, sel(m, z, ld(zp + x))); }
       else if (mode == EDGE) { i4 o = ldi(cp + x); C4 d = unpack(o); sti(cp + x, seli(m, pack(mix4(d.r, q.r, q.a), mix4(d.g, q.g, q.a), mix4(d.b, q.b, q.a)), o)); }
       else { i4 o = ldi(cp + x); f4 R = CV(o & 255), G = CV((o >> 8) & 255), B = CV((o >> 16) & 255), k1 = mode == ADD ? S(1) : 1.f - q.a; const f4 top = S(255); R = vmin(R * k1 + q.r * 255.f, top); G = vmin(G * k1 + q.g * 255.f, top); B = vmin(B * k1 + q.b * 255.f, top); sti(cp + x, seli(m, ri(R) | (ri(G) << 8) | (ri(B) << 16) | (int)0xff000000, o)); }
       for (int n = 0; n < N; n++) A[n] += t.s.dx[n] * 4.f;

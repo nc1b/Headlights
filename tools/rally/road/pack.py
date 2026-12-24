@@ -1,0 +1,6 @@
+# road64.npy -> assets/road.webp: colour (root of light / .35), alpha = 96 + water x 159 / 255 (never small: a canvas would lose the colours).   python3 pack.py <quality> <alpha quality>
+import io, sys, numpy as np
+from PIL import Image
+a = np.load('raw/road64.npy'); W = .35; c = np.clip(np.sqrt(np.clip(a[..., :3], 0, W) / W), 0, 1); A = (96 + np.clip(a[..., 3:4], 0, 255) * 159 / 255) / 255; im = Image.fromarray((np.concatenate([c, A], -1) * 255 + .5).astype(np.uint8), 'RGBA'); b = io.BytesIO(); im.save(b, 'WEBP', quality=int(sys.argv[1]), alpha_quality=int(sys.argv[2]), method=6, exact=True); open('raw/road.webp', 'wb').write(b.getvalue()); print(im.size, len(b.getvalue()) // 1000, 'kB'); d = np.asarray(Image.open(b).convert('RGBA')).astype(int) - np.asarray(im).astype(int); print('error', np.abs(d).mean((0, 1)).round(2))
+over = a[..., 4]; print('half width of the tarmac', (over < 0).sum(1).mean() / 128, 'min', (over < 0).sum(1).min() / 128)
+v = np.clip(a[..., :3] * np.where(a[..., 3:4] > 150, .3, 1 - .5 * np.minimum(a[..., 3:4] / 140, 1)) * 5, 0, 1) ** (1 / 2.2); v = np.where(a[..., 3:4] > 150, v * .5 + np.array([.2, .3, .45]) * .5, v); v = (v * 255).astype(np.uint8); n = 4; h = v.shape[0] // n; s = np.concatenate([v[i * h:(i + 1) * h] for i in range(n)], 1); Image.fromarray(s).save('../out/road64.png')

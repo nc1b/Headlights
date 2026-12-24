@@ -1,19 +1,20 @@
 // Stands in for src/gl/gl.js where a browser gives a page no WebGL. The scene draws as always; what it asks for is written down here as a list of orders and sent to the threads (crew.js), and what they send back is laid side by side on the canvas.
 import { UNIT } from '../gl/gl.js';
-const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7, CARDS: 8, FREETEX: 9, FRAME: 10, VIEW: 11, DRAW: 12, RESOLVE: 13, SIDE: 14, PART: 15, FILLPART: 16, FORGET: 17 }, PIECE = 1 << 20; // as in native/engine.c
+import { restOf } from '../core/film.js';
+const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7, CARDS: 8, FREETEX: 9, FRAME: 10, VIEW: 11, DRAW: 12, RESOLVE: 13, SIDE: 14, PART: 15, FILLPART: 16, FORGET: 17, MASK: 18, HIDE: 19, FILM: 20, WHOLE: 21 }, PIECE = 1 << 20; // as in native/engine.c
 /** Programs: number, where each value lies, how many there are, which pictures, when it is drawn. */
 const P = {
   ground: [1, { uTile: 0, uCorner: 4, uLayer: 6, uMetres: 10, uTint: 14, uEmber: 26, uOpen: 27, uGlow: 28 }, 29, ['uNoise', 'uGroundTex'], 4],
   road: [2, { uAt: 0, uRoad: 3, uRoad2: 7, uRoadTint: 11, uOpen: 14, uGlow: 15 }, 16, ['uNoise', 'uGroundTex', 'uTex'], 1],
   water: [3, { uAt: 0 }, 4, ['uNoise'], 3],
   plant: [4, { uLo: 0, uSize: 3, uLeaf: 6, uStem: 15, uKind: 19 }, 23, ['uGroundTex'], 2],
-  'plant picture': [5, { uLo: 0, uSize: 3, uLeaf: 6, uStem: 15, uKind: 19, uView: 23 }, 31, [], -1],
-  'plant card': [6, { uRect: 0, uDim: 128, uKind: 256 }, 260, ['uImpA', 'uImpB'], 2],
-  car: [7, { uModel: 0, uSize: 16, uMat: 20, uMatB: 100, uSheet: 180, uFinish: 200, uTyre: 204, uBand: 208, uCare: 211 }, 215, ['uDecal', 'uNoise'], 0],
+  'plant card': [6, { uTable: 0, uKind: 384 }, 388, [], 2],
+  car: [7, { uModel: 0, uSize: 16, uMat: 20, uMatB: 100, uSheet: 180, uFinish: 200, uTyre: 204, uBand: 208, uCare: 211, uClip: 215 }, 216, ['uDecal', 'uNoise'], 0],
+  skin: [5, { uModel: 0, uSize: 16, uFinish: 20, uCare: 24, uGlow: 28, uHue: 36 }, 39, ['uDecal', 'uTex', 'uNoise'], 0],
   'car patch': [8, { uModel: 0, uSize: 16 }, 20, [], 6], flare: [9, { uAt: 0, uTint: 4 }, 8, [], 6],
   body: [10, { uModel: 0, uSize: 16, uBone: 20, uZone: 344, uWho: 408, uFace: 412, uStyle: 416, uTrim: 420, uEyeAt: 423 }, 427, ['uTex', 'uTex2', 'uNoise'], 0],
   thing: [11, { uAt: 0, uTurn: 3, uOwn: 19, uDark: 20, uPulse: 21 }, 22, ['uSigns', 'uNoise'], 0],
-  beam: [12, { uAt: 0, uTint: 4 }, 8, [], 6], bits: [13, { uRight: 0, uUp: 3 }, 6, [], 6], drops: [14, { uFall: 0, uMove: 4 }, 7, [], 6], sky: [0, { uRays: 0, uHeaven: 9, uBolt: 13 }, 17, ['uNoise'], 5],
+  beam: [12, { uAt: 0, uTint: 4 }, 8, [], 6], bits: [13, { uRight: 0, uUp: 3 }, 6, [], 6], drops: [14, { uFall: 0, uMove: 4 }, 7, [], 6], sky: [0, { uRays: 0, uHeaven: 9, uBolt: 13, uZenith: 17, uRim: 20 }, 23, ['uNoise'], 5],
 };
 const KIND = { 0: 4, 1: 2, 2: 2, 3: 2, 4: 1, 5: 1 };
 
@@ -48,25 +49,31 @@ export class SoftGfx {
     let px = data; if (!ArrayBuffer.isView(data)) { const wide = data.width, high = data.height; let g = typeof data.getContext === 'function' && wide === t.w && high === t.h ? data.getContext('2d') : null; if (!g) { const c = document.createElement('canvas'); c.width = t.w; c.height = t.h; g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(data, 0, 0, t.w, t.h); } px = g.getImageData(0, 0, t.w, t.h).data; }
     const n = t.w * t.h * 4; for (let at = 0; at < n; at += PIECE) { const k = Math.min(PIECE, n - at); this.now.put(OP.FILLPART, t.id, layer, at / 4, k / 4); this.now.raw(new Uint8Array(px.buffer, px.byteOffset + at, k)); if (this.now.n > PIECE / 4) this.flush(); }
   }
-  shrink(t) { if (t.pair) { if (t.pair[1] === t) this.now.put(OP.CARDS, t.pair[0].id, t.id); } else this.now.put(OP.MIPS, t.id); }
+  shrink(t) { this.now.put(OP.MIPS, t.id); }
   bind(name, t) { this.units[UNIT[name]] = t.id ?? 0; }
-  target(colours) { colours.forEach((t) => { t.pair = colours; }); for (const v of this.grown) this.now.put(OP.FORGET, v); this.grown.clear(); return { colours }; } // pictures of trees are taken when a world is opened: then what the last world had grown can go
+  target(colours) { return { colours }; }
+  /** Another world: what the last one had grown in its colours can go. */
+  forget() { for (const v of this.grown) this.now.put(OP.FORGET, v); this.grown.clear(); }
   state(sides, mode = '') { this.side = sides; this.mode = mode; }
   draw(first, count, copies = 0) {
-    const p = this.prog, v = this.gl.vao; if (!p.u) return; if (p.no === 4 || p.no === 5) this.grown.add(v.id); this.draws++; this.tris += count / 3 * (copies || 1); if (p.no === 5) { const [a, b] = this.gl.target.colours, q = this.gl.port; p.u.set(q, 27); this.now.put(OP.DRAW, 5, v.id, first, count, 1, 1, 0, 0, a.id, b.id, 0, 0, p.u.length); this.now.floats(p.u); return; }
-    const over = p.no === 7 && this.mode === 'over', put = (l, extra) => { l.put(OP.DRAW, p.no, v?.id ?? 0, first, count, copies, this.side + 1, extra, v?.from ?? 0); for (let i = 0; i < 4; i++) l.put(this.units[UNIT[p.tex[i]]] ?? 0); l.put(p.u.length); l.floats(p.u); }; put(this.passes[over ? 6 : p.pass], over ? 1 : 0); if (p.no === 2) put(this.passes[7], 1); // roads: first what is solid, then, over the ground, the soft edges
+    const p = this.prog, v = this.gl.vao; if (!p.u) return; if (p.no === 4) this.grown.add(v.id); this.draws++; this.tris += count / 3 * (copies || 1);
+    const over = p.no === 7 && this.mode === 'over', put = (l, extra) => { l.put(OP.DRAW, p.no, v?.id ?? 0, first, count, copies, this.side + 1, extra, v?.from ?? 0); for (let i = 0; i < 4; i++) l.put(p.no === 6 ? this.three[i]?.id ?? 0 : this.units[UNIT[p.tex[i]]] ?? 0); l.put(p.u.length); l.floats(p.u); }; put(this.passes[over ? 6 : p.pass], over ? 1 : 0); if (p.no === 2) put(this.passes[7], 1); // roads: first what is solid, then, over the ground, the soft edges
   }
 
   // ---- one picture
   /** The numbers that everything sees. A picture begins with them. */
   frame(F) { const l = this.head ??= new List(); l.n = 0; l.put(OP.FRAME); l.floats(F.d); const v = Math.tan(F.fov / 2); l.floats([...F.axes[0], ...F.axes[1], ...F.axes[2], v * F.aspect, v, F.near]); while (l.n < 177) l.put(0); }
   gather(out, w, h, side) { // everything that was asked for, in the order that saves most work: near and small things first, the ground later, then the fog, and at last whatever one can see through
-    out.add(this.subs); out.add(this.head); out.put(OP.VIEW, w, h, 0, w); const spot = out.n - 2; for (const k of [0, 1, 2, 3, 4, 7]) out.add(this.passes[k]); const s = this.sky; out.put(OP.RESOLVE, this.skyTex ?? 0, s ? s.length : 0, side >= 0 ? 1 : 0); if (s) out.floats(s); if (side >= 0) out.put(OP.SIDE, side); else out.add(this.passes[6]); for (const l of this.passes) l.n = 0; this.subs.n = 0; this.sky = null; return spot;
+    out.add(this.subs); out.add(this.head); out.put(OP.VIEW, w, h, 0, w); const spot = out.n - 2; if (side < 0 && this.masked) out.put(OP.HIDE); for (const k of [0, 1, 2, 3, 4, 7]) out.add(this.passes[k]); const s = this.sky; out.put(OP.RESOLVE, this.skyTex ?? 0, s ? s.length : 0, side >= 0 ? 1 : 0); if (s) out.floats(s); if (side >= 0) out.put(OP.SIDE, side); else out.add(this.passes[6]); for (const l of this.passes) l.n = 0; this.subs.n = 0; this.sky = null; return spot;
   }
+  /** From light to the screen: the curve of the greys, and a cube of what colours add to it. */
+  film(c, n, top, fit) { this.now.put(OP.FILM, n); this.now.floats([top, ...fit]); this.now.raw(restOf(c, n, fit)); }
+  /** Where the cockpit covers the picture: { hide, w, h } or nothing. There nothing has to be drawn. */
+  hide(m) { this.now.put(OP.MASK, m?.w ?? 0, m?.h ?? 0, m?.hide.length ?? 0); if (m) this.now.raw(m.hide); this.masked = !!m; }
   /** One of the six sides of what the paint mirrors. */
   side_(i) { this.gather(this.now, 32, 32, i); }
   done() {
-    const out = this.out, w = this.sheet.width, h = this.sheet.height, n = ++this.number, crew = this.crew; out.n = 0; out.add(this.now); this.now.n = 0; const spot = this.gather(out, w, h, -1), cuts = this.share(w); this.waiting.set(n, { w, h, cuts, px: [], left: crew.count, t: performance.now() }); crew.send(out.b, out.n * 4, n, h, spot, cuts, this.backs.splice(0)); if (this.now.b.byteLength > 1 << 23) this.now = new List(1 << 16);
+    const out = this.out, w = this.sheet.width, h = this.sheet.height, n = ++this.number, crew = this.crew; out.n = 0; out.add(this.now); this.now.n = 0; if (this.whole?.fresh) { const q = this.whole; q.fresh = false; out.put(OP.WHOLE, q.w, q.h); out.raw(q.d); } const spot = this.gather(out, w, h, -1), cuts = this.share(w); this.waiting.set(n, { w, h, cuts, px: [], left: crew.count, t: performance.now() }); crew.send(out.b, out.n * 4, n, h, spot, cuts, this.backs.splice(0)); if (this.now.b.byteLength > 1 << 23) this.now = new List(1 << 16);
   }
   flush() { if (!this.now.n) return; this.crew.send(this.now.b, this.now.n * 4, 0, 0, 0, null, null); this.now.n = 0; }
   /** Who draws which columns: so that all are ready at the same time. */
@@ -77,7 +84,8 @@ export class SoftGfx {
   }
   strip(i, n, px, ms) {
     this.ms[i] += (ms - this.ms[i]) * .25; const f = this.waiting.get(n); if (!f) return; f.px[i] = px; f.top = Math.max(f.top ?? 0, ms); if (--f.left) return; this.waiting.delete(n); this.fresh = true; const c = this.canvas; if (c.width !== f.w || c.height !== f.h) { c.width = f.w; c.height = f.h; }
-    f.px.forEach((b, k) => { const wide = f.cuts[k + 1] - f.cuts[k]; this.page.putImageData(new ImageData(new Uint8ClampedArray(b), wide, f.h), f.cuts[k], 0); }); if (this.crew.workers.length) this.backs = f.px; const t = performance.now(); this.load += (f.top - this.load) * .15; this.done_.push(t); while (this.done_.length && this.done_[0] < t - 1000) this.done_.shift(); this.rate = this.done_.length > 1 ? (this.done_.length - 1) * 1000 / (t - this.done_[0]) : 0; this.shown = n;
+    const w8 = f.w >> 3, h8 = (f.h >> 3) + 1; let q = this.whole; if (!q || q.w !== w8 || q.h !== h8) q = this.whole = { w: w8, h: h8, d: new Uint32Array(w8 * h8) }; q.fresh = true; /* behind each strip: what it looks like from far away, see native/sky.h */
+    f.px.forEach((b, k) => { const wide = f.cuts[k + 1] - f.cuts[k], n8 = wide >> 3, tail = new Uint32Array(b, wide * f.h * 4, n8 * h8); for (let y = 0; y < h8; y++) q.d.set(tail.subarray(y * n8, y * n8 + n8), y * w8 + (f.cuts[k] >> 3)); this.page.putImageData(new ImageData(new Uint8ClampedArray(b, 0, wide * f.h * 4), wide, f.h), f.cuts[k], 0); }); if (this.crew.workers.length) this.backs = f.px; const t = performance.now(); this.load += (f.top - this.load) * .15; this.done_.push(t); while (this.done_.length && this.done_[0] < t - 1000) this.done_.shift(); this.rate = this.done_.length > 1 ? (this.done_.length - 1) * 1000 / (t - this.done_[0]) : 0; this.shown = n;
   }
 }
 /** The handful of WebGL calls that the drawing code makes itself. */
@@ -90,7 +98,7 @@ class Calls {
   vertexAttribPointer(at, n, type, norm, stride, off) { if (at === 5) this.vao.from = off / stride; }
   deleteBuffer(b) { if (b?.id) { this.g.now.put(OP.FREEBUF, b.id); this.g.free.b.push(b.id); b.id = 0; } } deleteVertexArray(v) { if (v?.id) { this.g.now.put(OP.FREEVAO, v.id); this.g.free.v.push(v.id); v.id = 0; } } deleteTexture(t) { if (t?.id) { this.g.now.put(OP.FREETEX, t.id); this.g.free.t.push(t.id); t.id = 0; } }
   set(at, a) { if (at !== undefined && this.g.prog.u) this.g.prog.u.set(a, at); }
-  uniform1f(at, a) { this.set(at, [a]); } uniform2f(at, ...a) { this.set(at, a); } uniform3f(at, ...a) { this.set(at, a); } uniform4f(at, ...a) { this.set(at, a); } uniform3fv(at, a) { this.set(at, a); } uniform4fv(at, a) { this.set(at, a); } uniformMatrix3fv(at, turn, a) { this.set(at, a); } uniformMatrix4fv(at, turn, a) { this.set(at, a); }
+  uniform1f(at, a) { this.set(at, [a]); } uniform1fv(at, a) { this.set(at, a); } uniform2f(at, ...a) { this.set(at, a); } uniform3f(at, ...a) { this.set(at, a); } uniform4f(at, ...a) { this.set(at, a); } uniform3fv(at, a) { this.set(at, a); } uniform4fv(at, a) { this.set(at, a); } uniformMatrix3fv(at, turn, a) { this.set(at, a); } uniformMatrix4fv(at, turn, a) { this.set(at, a); }
   drawArrays() { const g = this.g; if (g.prog.name === 'sky') { g.sky = g.prog.u.slice(); g.skyTex = g.units[UNIT.uNoise]; } }
   bindFramebuffer(kind, f) { this.target = f; } viewport(...q) { this.port = q; }
   enable() {} disable() {} polygonOffset() {} clear() {} clearColor() {} createRenderbuffer() { return {}; } bindRenderbuffer() {} renderbufferStorage() {} framebufferRenderbuffer() {} deleteFramebuffer() {} deleteRenderbuffer() {} activeTexture() {} bindTexture() {}

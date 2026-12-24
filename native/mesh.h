@@ -16,7 +16,7 @@ INL float halfF(u16 h) { int e = (h >> 10) & 31, m = h & 1023; float f = e ? (1.
 static const u8 SIZE[6] = { 4, 2, 2, 2, 1, 1 };
 /** One corner's numbers of one kind. */
 static void fetchA(const Attr *a, u32 i, float *o) {
-  const u8 *p = bufs[a->buf].p; int size = SIZE[a->type]; u32 at = (a->stride ? a->stride : a->n * size) * i + a->off; for (int k = 0; k < a->n; k++) { if (!p || at + (k + 1) * size > bufs[a->buf].n) { o[k] = 0; continue; } const u8 *q = p + at + k * size; float v;
+  if (a->buf < 0 || a->buf >= MOSTID) { o[0] = o[1] = o[2] = o[3] = 0; return; } const u8 *p = bufs[a->buf].p; int size = SIZE[a->type]; u32 at = (a->stride ? a->stride : a->n * size) * i + a->off; for (int k = 0; k < a->n; k++) { if (!p || at + (k + 1) * size > bufs[a->buf].n) { o[k] = 0; continue; } const u8 *q = p + at + k * size; float v;
     switch (a->type) { case 0: v = *(const float *)q; break; case 1: v = halfF(*(const u16 *)q); break; case 2: v = *(const u16 *)q; if (a->norm) v /= 65535.f; break; case 3: v = *(const s16 *)q; if (a->norm) v = fmax1(v / 32767.f, -1); break; case 4: v = *q; if (a->norm) v /= 255.f; break; default: v = *(const s8 *)q; if (a->norm) v = fmax1(v / 127.f, -1); } o[k] = v; }
 }
 /** The piece first..first+count of an index list as a mesh with na numbers per corner; `corner` fills them in: (mesh, place in it, number of the corner in the buffer). */

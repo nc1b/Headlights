@@ -96,6 +96,7 @@ def build():
     for f in sorted(ASSETS.glob('*.wasm')):  # the drawing engine for browsers without WebGL (native/)
         files.append(f'<script type="text/plain" id="file:{f.stem}.bin">{base64.b64encode(gzip.compress(f.read_bytes(), 9, mtime=0)).decode()}</script>')
     files.append(f'<script type="text/plain" id="file:softworker">{safe(join(SRC / "soft/worker.js"))}</script>')
+    files.append(f'<script type="text/plain" id="file:cabinworker">{safe(join(SRC / "cockpit/worker.js"))}</script>')  # paints the cockpit (native/cabin.c)
     files.append(f'<script type="text/plain" id="file:worklet">{safe(join(SRC / "audio/worklet.js"))}</script>')  # the sound runs in a thread of its own
     css = (SRC / 'ui/style.css').read_text(encoding='utf-8')
     for f in ASSETS.glob('*.woff2'):

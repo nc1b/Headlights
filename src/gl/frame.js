@@ -17,5 +17,5 @@ export class Frame {
   /** p, fwd, right in the world; reach in metres; kind 0 = car lamp, 1 = bulb. The first one or two cast the shadows. */
   lamp(p, fwd, right, col, reach, { high = 0, bulb = false, shadow = false } = {}) { const i = this.lamps; if (i >= LAMPS) return; this.lamps++; const d = this.d, e = this.eye; d.set([p[0] - e[0], p[1] - e[1], p[2] - e[2], 1 / (reach * reach)], AT.pos + i * 4); d.set([...fwd, bulb ? 1 : 0], AT.fwd + i * 4); d.set([...right, high], AT.right + i * 4); d.set([...col, shadow ? 1 : 0], AT.col + i * 4); }
   shadow(m) { this.d.set(m, AT.shadow); }
-  upload(quality) { this.put('count', [this.lamps, quality, this.water], 0); if (this.gfx.own) { this.gfx.frame(this); return; } const gl = this.gfx.gl; gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.d); }
+  upload(quality, raw = 0) { this.put('count', [this.lamps, quality, this.water], raw); if (this.gfx.own) { this.gfx.frame(this); return; } const gl = this.gfx.gl; gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.d); }
 }

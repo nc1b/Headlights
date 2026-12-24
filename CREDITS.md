@@ -1,11 +1,16 @@
 # Credits
 
-**Headlights** is a remake of [RallyBench](https://github.com/matthewthedude/rallybench) ("Trollvei 84") by [@matthewabides](https://x.com/matthewabides). The idea, the road of world kind 0, the physics that the driving started from, the forest and the VARG R4 are theirs. Thank you!
+**Headlights** is a remake of [RallyBench](https://github.com/matthewthedude/rallybench) ("Trollvei 84") by [@matthewabides](https://x.com/matthewabides). The idea, the road of world kind 0, the physics that the driving started from, the forest, the road surface, the light, the VARG R4, its cockpit and its driver are theirs. Thank you!
 
 ## What comes from RallyBench, and what was changed
 
-* **Code, MIT licence.** Tyres, suspension, engine and the computer driver began as RallyBench's TypeScript. They were rewritten in JavaScript and extended: clutch and gear stick, stalling, front- and rear-wheel drive, water, snow, sand, bumps, cars that push each other. The simulated beginners that judge how the cars handle (`test/people.mjs`) are RallyBench's too. The notice is below and in `licenses/rallybench-MIT.txt`.
-* **Models and pictures, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).** "Trollvei 84 by @matthewabides", https://github.com/matthewthedude/rallybench. Trees, ferns, grass, stones, bark, six kinds of forest floor, the tarmac, the line of the road and the VARG R4 were thinned out, repacked, recoloured and mixed with other things.
+* **Code, MIT licence.** Tyres, suspension, engine and the computer driver began as RallyBench's TypeScript. They were rewritten in JavaScript and extended: clutch and gear stick, stalling, front- and rear-wheel drive, water, snow, sand, bumps, cars that push each other. How the driver in the cockpit moves, the colours of the film, the light on leaves and the material of the road follow its shaders and scripts. The simulated beginners that judge how the cars handle (`test/people.mjs`) are RallyBench's too. The notice is below and in `licenses/rallybench-MIT.txt`.
+* **Models and pictures, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).** "Trollvei 84 by @matthewabides", https://github.com/matthewthedude/rallybench. All of it was changed, by the scripts in `tools/rally/` and `tools/convert/`:
+  * *The VARG R4*: body, wheels, lamps, inside. Reduced from 180,000 triangles to 13,000, laid out anew, its surface painted on to two pictures. Other colours and patterns can be put on it.
+  * *The cockpit*: drawn once from two seats in full detail, as pictures of colour and of light, which the game mixes. The driver, the wheel, the gear lever and the handbrake were reduced and painted anew.
+  * *The forest*: trees and undergrowth photographed from the side, in the numbers in which they grow there. Trunks, stones and dead wood as models, thinned out.
+  * *The road*: 64 metres of the Trollvei with its cracks, repairs, sand, needles and puddles as one picture; the line of the road.
+  * *Six kinds of forest floor*, made smaller; the table of colours of the film.
 
 ## Scans: Poly Haven
 
@@ -20,7 +25,7 @@ Bodies, faces, hair and clothes were made from the free models of the [MakeHuman
 
 ## Made for this game
 
-Twelve of the thirteen cars, all rims, the monsters, hats, houses, signs, cactus, corn and mushrooms are made by the scripts in `tools/`. All brands, names and number plates are invented; if one of them exists, that is chance. Every sound and the music are computed while you play: there are no recordings.
+Twelve of the thirteen cars, all rims but one, the monsters, hats, houses, signs, cactus, corn and mushrooms are made by the scripts in `tools/`. All brands, names and number plates are invented; if one of them exists, that is chance. Every sound and the music are computed while you play: there are no recordings.
 
 ## Letters
 
@@ -32,7 +37,7 @@ Computers find each other through the free public service of [PeerJS](https://pe
 
 ## Only to build
 
-[Blender](https://www.blender.org) (GPL), [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT), [Python](https://www.python.org), [NumPy](https://numpy.org), [Pillow](https://python-pillow.org), [Playwright](https://playwright.dev). None of them is inside the game.
+[Blender](https://www.blender.org) (GPL), [meshoptimizer](https://github.com/zeux/meshoptimizer) and [xatlas](https://github.com/jpcy/xatlas) (MIT), [Python](https://www.python.org), [NumPy](https://numpy.org), [Pillow](https://python-pillow.org), [Playwright](https://playwright.dev). None of them is inside the game.
 
 ## Notice of the MIT licence of RallyBench
 

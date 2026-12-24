@@ -16,7 +16,7 @@ void main() {
   } else if (vUv.x >= 0.) { vec4 t = texture(uSigns, vUv); c = t.rgb * t.rgb; back = vC.a > .6 ? .5 : 1.; }
   else if (vC.a < .1) { own = vC.rgb * (uDark > .5 ? 2.4 : 1.1) * mix(1., uPulse, step(.2, vC.r - vC.b * 2.) * step(vC.g, vC.r * .5)); c *= .2; }
   else if (vC.a < .6) back = 1.;
-  vec3 sum = mix(uEarth.rgb, uSky.rgb, N.z * .5 + .5) * .8, spec = vec3(0.); float shade = uSunDir.w > .5 ? shadowAt(vP + N * .05) : 1.; sum += uSunCol.rgb * max(dot(N, uSunDir.xyz), 0.) * (uSunDir.w > .5 && uSunDir.w < 1.5 ? shade : .7); vec3 rl = vec3(0.);
+  vec3 sum = mix(uEarth.rgb, uSky.rgb, dome(N.z)) * .8, spec = vec3(0.); float shade = uSunDir.w > .5 ? shadowAt(vP + N * .05) : 1.; sum += uSunCol.rgb * max(dot(N, uSunDir.xyz), 0.) * (uSunDir.w > .5 && uSunDir.w < 1.5 ? shade : .7); vec3 rl = vec3(0.);
   int n = int(uCount.x); for (int i = 0; i < n; i++) { vec3 L, q = lampAt(i, vP, L); if (uLampCol[i].w > .5 && uSunDir.w > 1.5) q *= shade; sum += q * max(dot(N, L), 0.); rl += q * pow(max(dot(L, E), 0.), 60.) * step(.12, dot(N, E)); if (rough < .3) spec += q * pow(max(dot(N, normalize(E + L)), 0.), 300.) * 3.; }
   vec3 col = c * sum + c * rl * back * 2.6 + own + spec; if (rough < .3) { vec3 R = reflect(-E, N); col += mix(uFogCol.rgb, uSky.rgb, sat(R.z)) * (.04 + .6 * pow(1. - max(dot(N, E), 0.), 5.)); } o = vec4(shine(col * vFog.a + vFog.rgb), 1.); }`;
 const THROW_VS = LIGHT + `layout(location=0) in vec3 aPos; uniform vec3 uAt; uniform mat4 uTurn; uniform float uOwn; void main() { vec3 p = uOwn > .5 ? mat3(uTurn) * aPos : aPos; gl_Position = uShadowVP * vec4(p + uAt, 1.); }`;

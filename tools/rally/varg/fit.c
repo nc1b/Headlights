@@ -1,0 +1,16 @@
+// Lays pieces close together: each falls as deep as its lower edge allows. Reads triangles in pixels per piece, tries four turns.   fit in.bin out.bin <width> <gap>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct { int n, id; float *t; int w[4], h[4]; int *lo[4], *hi[4]; } Pc;
+static int cmp(const void *a, const void *b) { const Pc *p = a, *q = b; int m = p->h[0] > p->w[0] ? p->h[0] : p->w[0], k = q->h[0] > q->w[0] ? q->h[0] : q->w[0]; return k - m; }
+static void prof(Pc *p, int r, int g) { // lowest and highest pixel of every column, with a gap around
+  float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; float *q = malloc(p->n * 24); for (int i = 0; i < p->n * 3; i++) { float x = p->t[i * 2], y = p->t[i * 2 + 1], X = r == 0 ? x : r == 1 ? -y : r == 2 ? -x : y, Y = r == 0 ? y : r == 1 ? x : r == 2 ? -y : -x; q[i * 2] = X; q[i * 2 + 1] = Y; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+  int w = (int)ceilf(x1 - x0) + 1 + 2 * g, h = (int)ceilf(y1 - y0) + 1 + 2 * g; p->w[r] = w; p->h[r] = h; int *lo = p->lo[r] = malloc(w * 4), *hi = p->hi[r] = malloc(w * 4); for (int i = 0; i < w; i++) lo[i] = 1 << 28, hi[i] = -1;
+  for (int t = 0; t < p->n; t++) for (int e = 0; e < 3; e++) { float ax = q[t * 6 + e * 2] - x0 + g + .5f, ay = q[t * 6 + e * 2 + 1] - y0 + g + .5f, bx = q[t * 6 + (e + 1) % 3 * 2] - x0 + g + .5f, by = q[t * 6 + (e + 1) % 3 * 2 + 1] - y0 + g + .5f; int k = (int)ceilf(fmaxf(fabsf(bx - ax), fabsf(by - ay)) * 2) + 1; for (int i = 0; i <= k; i++) { float f = (float)i / k; int cx = (int)(ax + (bx - ax) * f), cy = (int)(ay + (by - ay) * f); for (int j = cx - g; j <= cx + g; j++) if (j >= 0 && j < w) { if (cy - g < lo[j]) lo[j] = cy - g; if (cy + g > hi[j]) hi[j] = cy + g; } } } free(q); }
+int main(int c, char **v) { (void)c; FILE *f = fopen(v[1], "rb"); int n, W = atoi(v[3]), g = atoi(v[4]); if (fread(&n, 4, 1, f) != 1) return 1; Pc *P = malloc(n * sizeof(Pc)); for (int i = 0; i < n; i++) { if (fread(&P[i].n, 4, 1, f) != 1) return 2; P[i].id = i; P[i].t = malloc(P[i].n * 24); if (fread(P[i].t, 24, P[i].n, f) != (size_t)P[i].n) return 3; } fclose(f);
+  for (int i = 0; i < n; i++) for (int r = 0; r < 4; r++) prof(&P[i], r, g); qsort(P, n, sizeof(Pc), cmp); int *sky = calloc(W, 4), top = 0; int *out = malloc(n * 12);
+  for (int i = 0; i < n; i++) { Pc *p = &P[i]; long best = 1L << 60; int br = 0, bx = 0, by = 0; for (int r = 0; r < 4; r++) { int w = p->w[r]; if (w > W) continue; const int *lo = p->lo[r], *hi = p->hi[r]; for (int x = 0; x + w <= W; x += 1) { int y = -(1 << 20); for (int k = 0; k < w; k++) if (hi[k] >= 0 && sky[x + k] - lo[k] > y) y = sky[x + k] - lo[k]; if (y < 0) y = 0; long waste = 0; int t = 0; for (int k = 0; k < w; k++) if (hi[k] >= 0) { waste += y + lo[k] - sky[x + k]; if (y + hi[k] > t) t = y + hi[k]; } long cost = (t > top ? (long)(t - top) * 4000 : 0) + waste * 4 + t; if (cost < best) { best = cost; br = r; bx = x; by = y; } } }
+    for (int k = 0; k < p->w[br]; k++) if (p->hi[br][k] >= 0) { int t = by + p->hi[br][k] + 1; sky[bx + k] = t; if (t > top) top = t; } out[p->id * 3] = br; out[p->id * 3 + 1] = bx + g; out[p->id * 3 + 2] = by + g; }
+  f = fopen(v[2], "wb"); fwrite(out, 12, n, f); fclose(f); printf("%d pieces, height %d of %d\n", n, top, W); return 0; }

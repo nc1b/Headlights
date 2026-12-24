@@ -1,0 +1,9 @@
+# Step 3, the frame around it.   python3 bake.py <samples per pixel and axis>
+import json, subprocess, sys, numpy as np
+L = json.load(open('raw/laid.json')); W = L['W']; src = {(p['name']): p['tris'] for p in json.load(open('raw/parts.json')) if p['level'] == -1}; V = {s: np.fromfile(f'../cockpit/raw/{s}.v', np.float32).reshape(-1, 12) for s in ('exterior', 'cabin')}; ps = [json.load(open(f'../cockpit/raw/{s}.json'))['prtScale'] for s in ('exterior', 'cabin')]
+REACH = {'shell': ((.004, .010), (.012, .035)), 'wheel': ((.004, .008), (.010, .02)), 'inside': ((.012, .03), (.03, .08))}
+b = [np.array([len(L['parts']), W], np.int32).tobytes(), np.array(ps, np.float32).tobytes()]
+for p in L['parts']:
+    s = p['set']; fr = np.array(p['from']); vv = np.concatenate([V[s][fr, :6], np.array(p['uv'], np.float32).reshape(-1, 2)], 1).astype(np.float32); t = np.array(p['tris'][:p['laid'] * 3], np.uint32); so = np.array(src[p['name']], np.uint32); r = REACH.get(p['name'], ((.004, .008), (.012, .02)))[p['level']]; b += [np.array([('exterior', 'cabin').index(s), len(vv), len(t) // 3, len(so) // 3], np.int32).tobytes(), np.array(r, np.float32).tobytes(), vv.tobytes(), t.tobytes(), so.tobytes()]
+open('raw/job.bin', 'wb').write(b''.join(b)); print(subprocess.run(['../varg/bake', '../varg/raw/job.bin', str(W), sys.argv[1], '../varg/raw/baked.raw'], cwd='../cockpit', check=True, capture_output=True, text=True).stdout.strip().split('\n')[-1])
+a = np.fromfile('raw/baked.raw', np.float32).reshape(W, W, 9); np.save('raw/baked.npy', a.astype(np.float32)); m = a[..., 8] > 0; q = a[m][:, :8] / a[m][:, 8:]; print('covered', m.mean().round(3), 'colour', q[:, :3].mean(0).round(3), 'light', np.percentile(q[:, 3], [5, 50, 95]).round(2), 'gloss', np.percentile(q[:, 4], [5, 50, 95]).round(2), 'coat', np.percentile(q[:, 5], [5, 50, 95]).round(2), 'metal', np.percentile(q[:, 6], [5, 50, 95, 99]).round(2))

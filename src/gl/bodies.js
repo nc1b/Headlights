@@ -28,7 +28,7 @@ void main() {
       c *= .82 + .36 * texture(uNoise, vO.xz * 3.1 + vO.y).r; }
     if (vZ >= 10) { rough = z.a; ao = .4 + .6 * vShade; }
   } else { ao = .18 + .82 * vShade * vShade; float n = texture(uNoise, vO.yz * .9 + vO.x * .7).r, m = texture(uNoise, vO.xz * 4.3 + vO.y * 2.1).g; if (vZ == 0) { c *= .45 + 1.1 * n * m * 2.; rough = .38 + .4 * m; } else if (vZ == 1 || vZ == 4) c *= .55 + .7 * m; else if (vZ == 3) { own = z.rgb * uWho.w; c = vec3(0.); } }
-  vec3 sum = mix(uEarth.rgb, uSky.rgb, N.z * .5 + .5) * ao, spec = vec3(0.); float shade = uSunDir.w > .5 ? shadowSoft(vP + N * .05) : 1.; float nl = max(dot(N, uSunDir.xyz) * .85 + .15, 0.); sum += uSunCol.rgb * nl * (uSunDir.w > .5 && uSunDir.w < 1.5 ? shade : .75) * mix(ao, 1., .5); float p = 2. / (rough * rough * rough * rough + .001);
+  vec3 sum = mix(uEarth.rgb, uSky.rgb, dome(N.z)) * ao, spec = vec3(0.); float shade = uSunDir.w > .5 ? shadowSoft(vP + N * .05) : 1.; float nl = max(dot(N, uSunDir.xyz) * .85 + .15, 0.); sum += uSunCol.rgb * nl * (uSunDir.w > .5 && uSunDir.w < 1.5 ? shade : .75) * mix(ao, 1., .5); float p = 2. / (rough * rough * rough * rough + .001);
   int n = int(uCount.x); for (int i = 0; i < n; i++) { vec3 L, q = lampAt(i, vP, L); if (q.r + q.g + q.b < .0003) continue; if (uLampCol[i].w > .5 && uSunDir.w > 1.5) q *= shade; float d = dot(N, L), w = max(d * .88 + .12, 0.) + thin * max(-d, 0.); sum += q * w * mix(ao, 1., .35); spec += q * max(d, 0.) * pow(max(dot(N, normalize(E + L)), 0.), p) * (p + 2.) * .125 * .045; own += c * q * back * 2.2 * pow(max(dot(L, E), 0.), 40.); }
   float rim = pow(1. - max(dot(N, E), 0.), 4.); vec3 col = c * sum + spec * ao + uSky.rgb * rim * .10 * ao + own; o = vec4(shine(col * vFog.a + vFog.rgb), 1.);
 }`;

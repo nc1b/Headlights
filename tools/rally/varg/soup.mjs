@@ -1,0 +1,4 @@
+// all triangles that could be seen from outside, as plain places
+import fs from 'node:fs'; const R = '../cockpit/raw/', rd = (f, T) => { const b = fs.readFileSync(R + f); return new T(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }, out = [], who = [];
+for (const s of ['exterior', 'cabin']) { const v = rd(s + '.v', Float32Array), ix = rd(s + '.i', Uint32Array), m = JSON.parse(fs.readFileSync(R + s + '.json')); for (const n of m.nodes) for (const d of n.draws) if ((d.lod ?? 0) === 0 && d.kind !== 'glass') { who.push([s, n.name, d.name, d.first, d.count, out.length / 9]); for (let i = d.first; i < d.first + d.count; i++) { const o = ix[i] * 12; out.push(v[o], v[o + 1], v[o + 2]); } } }
+fs.writeFileSync('raw/soup.f32', Buffer.from(Float32Array.from(out).buffer)); fs.writeFileSync('raw/who.json', JSON.stringify(who)); console.log(out.length / 9, 'triangles');

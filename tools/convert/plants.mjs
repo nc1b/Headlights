@@ -1,10 +1,8 @@
 // RallyBench's plants (CC BY 4.0, @matthewabides) -> assets/plants.bin: fewer kinds, fewer triangles, one more level in between for weak computers.
-//   node tools/convert/plants.mjs <rallybench>/public/assets assets/plants.bin
+//   (trunks, stones, dead wood, cactus)   node tools/convert/plants.mjs <rallybench>/public/assets assets/plants.bin
 import { load } from './vpk.mjs'; import { write, compact } from './hpk.mjs'; import { OWN, rowsOf } from './ownplants.mjs';
 const [, , SRC, OUT] = process.argv, p = load(SRC + '/veg/veg.pack'), ib = p.get('ib'), vb = p.get('vb'), bark = p.meta.bark, S = 20;
-// what we take: near = level of the original (or a share of it), mid = made here from level 1, far = their last level for trees
-const TREES = { spruce_edge_a: [.62, 2000], spruce_edge_b: [.55, 1700], spruce_edge_c: [.62, 2000], spruce_deep_a: [.8, 1700], spruce_deep_b: [.8, 1700], pine_a: [.75, 1900], pine_b: [.75, 1900], birch_a: [.42, 2000], birch_b: [.5, 1800], birch_c: [.5, 1900], birch_d: [.7, 1500], rowan_a: [1, 1100], rowan_b: [1, 1000], small_birch_a: [.8, 1300], young_spruce_a: [1, 420], young_spruce_b: [1, 700], young_spruce_c: [1, 1100], shrub_a: [1, 900], shrub_b: [1, 800], shrub_c: [1, 900], sapling_a: [1, 260], sapling_b: [1, 300] };
-const SMALL = ['blueberry_a', 'blueberry_b', 'lingonberry_a', 'lingonberry_b', 'bracken_a', 'bracken_b', 'bracken_c', 'fern_a', 'fern_b', 'fern_c', 'grass_tall_a', 'grass_tall_b', 'grass_tall_c', 'grass_tall_d', 'grass_short_a', 'grass_short_b', 'grass_short_c', 'heather_a', 'heather_b', 'moss_b', 'stick_b', 'leaves_a', 'leaves_d']; // levels 2, 3, 4
+const TREES = ['spruce_edge_a', 'spruce_edge_b', 'spruce_edge_c', 'spruce_deep_a', 'spruce_deep_b', 'spruce_deep_c', 'pine_a', 'pine_b', 'birch_a', 'birch_b', 'birch_c', 'birch_d'], SMALL = ['stick_b', 'leaves_a', 'leaves_b', 'leaves_d'];
 const HARD = { boulder_a: [1, 2], boulder_b: [1, 2], boulder_c: [1, 2], boulder_d: [1, 2], boulder_e: [1, 2], log_a: [1, 3], log_c: [1, 3], stump_a: [1, 3], stump_c: [1, 3], root_plate_a: [1, 2] };
 let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, lin = (c) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4), srgb = (c) => (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055);
 const dv = new DataView(vb.buffer, vb.byteOffset, vb.byteLength), U16 = 65535;
@@ -40,10 +38,12 @@ function thin(v, t, want) {
 }
 const vbRows = vb.length / S;
 function order(rows_, hard, leaf) { const h = hard.flat(), l = leaf.flat(); const [first, count] = add(rows_, [...h, ...l]); return [first, count, h.length]; } // twigs and bark first: a bare tree draws only them
-for (const [name, [share, mid]] of Object.entries(TREES)) { const v = p.meta.variants[name], one = tris(v, 1), far = tris(v, 2); meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, lods: [thin(v, one, Math.round(one.length / 3 * share)), thin(v, one, mid), thin(v, far, 1e9)] }; }
-for (const name of SMALL) { const v = p.meta.variants[name]; meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, lods: [2, 3, 4].map((l) => thin(v, tris(v, l), 1e9)), fine: thin(v, tris(v, 1), 1e9) }; } // fine: for the first few metres, where a frond has to have leaflets
+// trees: only the trunks, for the few that stand right beside the road. Everything else about them, and all that grows below them, is a picture (tools/flora/)
+const trunk = (v, level) => { const out = []; for (const q of v.lods[level].parts) { if (q.mat === 'leaf') continue; for (let i = q.first; i < q.first + q.count; i++) { out.push(ib[i]); paint(ib[i], q.tex ?? -1); } } return out; };
+for (const name of TREES) { const v = p.meta.variants[name]; meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, trunk: true, lods: [0, 1].map((l) => { const t = trunk(v, l); return [...add(vb, t), t.length]; }) }; }
+for (const name of SMALL) { const v = p.meta.variants[name]; meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, lods: [1, 2, 3].map((l) => thin(v, tris(v, l), 1e9)) }; }
 for (const [name, ls] of Object.entries(HARD)) { const v = p.meta.variants[name]; meta[name] = { kind: v.kind, lo: v.lo, size: v.size, height: v.height, radius: v.radius, lods: ls.map((l) => thin(v, tris(v, l), 1e9)) }; }
-for (const [name, o] of Object.entries(OWN)) { const r = rowsOf(o.levels, S); meta[name] = { kind: o.kind, lo: r.lo, size: r.size, height: r.height, radius: r.radius, lods: r.levels.map((l) => { const hard = o.kind === 'cactus' ? l.ix.length : 0, [a, b] = add(l.rows, l.ix); return [a, b, hard]; }) }; }
+for (const [name, o] of Object.entries(OWN)) { if (o.kind !== 'cactus') continue; const r = rowsOf(o.levels, S); meta[name] = { kind: o.kind, lo: r.lo, size: r.size, height: r.height, radius: r.radius, lods: r.levels.map((l) => { const hard = o.kind === 'cactus' ? l.ix.length : 0, [a, b] = add(l.rows, l.ix); return [a, b, hard]; }) }; }
 const all = new Uint8Array(nv * S); let o = 0; for (const b of verts) { all.set(b, o); o += b.length; }
 const bytes = write(OUT, { plants: meta }, { vb: { data: all, stride: S }, ib: { data: Uint32Array.from(index), index: true } });
 for (const [n, v] of Object.entries(meta)) console.log(n.padEnd(16), v.lods.map((l) => `${l[1] / 3} (${l[2] / 3} hard)`).join('  ')); console.log('corners', nv, 'triangles', ni / 3, 'file', (bytes / 1e6).toFixed(2), 'MB');

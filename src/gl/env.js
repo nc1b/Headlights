@@ -16,6 +16,6 @@ export class Env {
 }
 /** The world seen from `eye` through one side of a cube. begin: makes the place ready where it goes. */
 export function drawSide(scene, i, eye, light, begin) {
-  const F = scene.frame, see = Math.min(scene.see, 130), [f, u] = FACES[i]; F.look(eye, f, u, Math.PI / 2, 1, .3, see * 1.5, light.time); light.set(F); const tiles = scene.land.plan(F, see, 0, 0), [, , s2] = lodSteps(0); scene.plants.sort(F, tiles, [0, 0, Math.min(s2, 15)], 0, see); scene.gfx.bind('uShadowMap', scene.noShadow); F.upload(0);
+  const F = scene.frame, see = Math.min(scene.see, 130), [f, u] = FACES[i]; F.look(eye, f, u, Math.PI / 2, 1, .3, see * 1.5, light.time); light.set(F); const tiles = scene.land.plan(F, see, 0, 0), [, , s2] = lodSteps(0); scene.plants.sort(F, tiles, [0, 0, Math.min(s2, 15)], 0, see); scene.gfx.bind('uShadowMap', scene.noShadow); F.upload(0, 1);
   begin(); scene.plants.draw(F, 0, see); scene.things.solid(F, scene); scene.land.draw(F, tiles, 1); scene.sky.draw(F, scene.air, null, 0); scene.land.drawRoads(F, see, 1);
 }

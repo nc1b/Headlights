@@ -16,12 +16,14 @@ layout(std140) uniform Frame {
   vec4 uLampFwd[${LAMPS}];   // w = 0 car lamp, 1 bulb that shines all round
   vec4 uLampRight[${LAMPS}]; // w = high beam 0..1
   vec4 uLampCol[${LAMPS}];   // w = 1 if it casts the shadows
-  vec4 uCount;    // number of lamps; quality 0..3; height of the water; free
+  vec4 uCount;    // number of lamps; quality 0..3; height of the water; 1 = a picture for the paint to mirror
 };
 `;
 export const LIGHT = FRAME + `
-uniform sampler2DShadow uShadowMap;
+uniform sampler2DShadow uShadowMap; uniform sampler3D uFilm;
 float sat(float x) { return clamp(x, 0., 1.); }
+// share of the sky's light on a surface that looks up so far: in the wood much less comes from the sides than from above
+float dome(float z) { float h = max(z * .5 + .5, 0.); return h * sqrt(h); }
 vec3 toLinear(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
 // how bright a car lamp is in a direction; a = sideways and upwards, as tangents. Low beam: cut off above the horizon, a little higher on the right
 float beam(vec2 a, float high) {
@@ -68,8 +70,8 @@ vec3 airlight(vec3 P) {
 #define AIR_PIXEL(p) vec3(0.)
 #define AIR_CORNER(p) airlight(p)
 #endif
-vec3 shine(vec3 c) { // from light to what a screen shows
-  c *= uSky.w; c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14); return pow(clamp(c, 0., 1.), vec3(1. / 2.2));
+vec3 shine(vec3 c) { // from light to what a screen shows: the film (src/core/film.js), a cube of colours looked up at the fourth root. What the paint mirrors stays light: its root / 8
+  if (uCount.w > .5) return sqrt(clamp(c * .125, 0., 1.)); return texture(uFilm, sqrt(sqrt(max(c * uSky.w, 0.))) * (31. / 32. / 1.6) + .5 / 32.).rgb;
 }
 vec3 oct(vec2 e) { vec3 v = vec3(e, 1. - abs(e.x) - abs(e.y)); if (v.z < 0.) v.xy = (1. - abs(v.yx)) * vec2(v.x >= 0. ? 1. : -1., v.y >= 0. ? 1. : -1.); return normalize(v); }
 `;

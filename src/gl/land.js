@@ -15,7 +15,7 @@ vec3 bump(vec3 N, float h, float k) { vec3 px = dFdx(vP), py = dFdy(vP), a = cro
 float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 // light on the ground: rough = how dull, spec = how much of a mirror it is
 vec3 lit(vec3 albedo, vec3 N, float ao, float rough, float spec, float mirror) {
-  vec3 E = normalize(-vP), sum = mix(uEarth.rgb, uSky.rgb, N.z * .5 + .5) * ao, shiny = vec3(0.); float shade = 1.; if (uSunDir.w > .5) shade = shadowSoft(vP + N * .03);
+  vec3 E = normalize(-vP), sum = mix(uEarth.rgb, uSky.rgb, dome(N.z)) * ao, shiny = vec3(0.); float shade = 1.; if (uSunDir.w > .5) shade = shadowSoft(vP + N * .03);
   float nl = max(dot(N, uSunDir.xyz), 0.) * (uSunDir.w > .5 && uSunDir.w < 1.5 ? shade : uOpen); sum += uSunCol.rgb * nl; float p = 2. / (rough * rough * rough * rough + .0005); { vec3 H = normalize(E + uSunDir.xyz); shiny += uSunCol.rgb * nl * pow(max(dot(N, H), 0.), p) * (p + 2.) * .125; }
   int n = int(uCount.x); for (int i = 0; i < n; i++) { vec3 L, c = lampAt(i, vP, L); if (c.r + c.g + c.b < .0004) continue; if (uLampCol[i].w > .5 && uSunDir.w > 1.5) c *= shade; float d = max(dot(N, L), 0.); sum += c * mix(d, .35, .12); if (spec > .01) { vec3 H = normalize(E + L); shiny += c * d * pow(max(dot(N, H), 0.), p) * (p + 2.) * .125; } }
   float f = spec * (.04 + .96 * pow(1. - max(dot(N, E), 0.), 5.)); vec3 R = reflect(-E, N); float open_ = smoothstep(.02, .42, R.z) * uOpen + .16; vec3 up = mix(uFogCol.rgb, uSky.rgb * 1.15, sat(R.z * 1.6)) * open_; return albedo * sum * (1. - f * .5) + shiny * spec * (.04 + f) + up * f * mirror;
@@ -49,26 +49,38 @@ const ROAD_VS = LIGHT + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aSD; layout(location=2) in vec4 aN; uniform vec3 uAt; out vec3 vP; out vec3 vN; out vec2 vXY; out vec4 vFog; out vec4 vSD; out float vHead;
 void main() { vP = aPos + uAt; vN = aN.xyz; vHead = aN.w * 3.14159265; vXY = uEye.xy + vP.xy; vSD = aSD; float T = exp(-thick(vP)); vFog = vec4(glow(normalize(vP)) * (1. - T) + AIR_CORNER(vP), T); gl_Position = uVP * vec4(vP, 1.); }`;
 const ROAD_FS = COMMON_FS + `
-in vec4 vSD; in float vHead; uniform sampler2D uTex; uniform vec4 uRoad; uniform vec4 uRoad2; uniform vec3 uRoadTint; // uRoad: layer, metres, cracks, lines; uRoad2: width of the soft edge, ruts, snow, -
+in vec4 vSD; in float vHead; uniform sampler2D uTex; uniform sampler2D uBack; uniform sampler2D uUndo; uniform vec4 uMirror; // uMirror: size of the picture, 1 = there is one
+vec3 undo(vec3 y) { ivec3 i = ivec3(y * 255. + .5); vec3 v = vec3(dot(texelFetch(uUndo, ivec2(i.r, 0), 0).rg, vec2(65280., 255.)), dot(texelFetch(uUndo, ivec2(i.g, 0), 0).rg, vec2(65280., 255.)), dot(texelFetch(uUndo, ivec2(i.b, 0), 0).rg, vec2(65280., 255.))) / 65535. * 2.56; return v * v / uSky.w; } uniform vec4 uRoad; uniform vec4 uRoad2; uniform vec3 uRoadTint; // uRoad: layer, metres, tarmac?, lines; uRoad2: width of the soft edge (tarmac: of the shoulder), ruts
 void main() {
-  float d = vSD.x, s = vSD.y, half_ = vSD.z, end = vSD.w, dist = length(vP), a = abs(d); vec4 n1 = texture(uNoise, vXY / 23.), n2 = NOISE2(n1, vXY / 3.1); vec4 map = texture(uTex, vec2(d / 5.6 + .5, s / 22.4)), t = texture(uGroundTex, vec3(vXY / uRoad.y, uRoad.x));
+  float d = vSD.x, s = vSD.y, half_ = vSD.z, end = vSD.w, dist = length(vP), a = abs(d), wet = uEarth.w, alpha, pool = 0., film, rough, detail; vec4 n1 = texture(uNoise, vXY / 23.), n2; vec3 c, N = normalize(vN); vec2 dx = dFdx(vXY), dy = dFdy(vXY);
+  if (uRoad.z > .5) { // tarmac: the road of RallyBench itself, 64 m of it as one picture (tools/road/); alpha = water, up to 140 damp, from 160 on standing in it
+    n2 = texture(uNoise, vXY / 1.4); alpha = 1. - smoothstep(-.12, .12, a - half_ - uRoad2.x + (n1.g - .5) * .9 + (n2.r - .5) * .7); if (alpha < .01) discard;
+    vec2 at = vec2(sign(d) * (min(a, half_) * 2.41 / half_ + max(a - half_, 0.)), s), ga = vec2(dFdx(d), dFdx(s)), gb = vec2(dFdy(d), dFdy(s)); if (end < .02) { at = vec2(abs(fract(vXY.x / 9.2) * 2. - 1.) * 4.2 - 2.1, vXY.y); ga = dx; gb = dy; } vec2 sc = vec2(.125, 1. / 64.); vec4 q = textureGrad(uTex, at * sc + vec2(.5, 0.), ga * sc, gb * sc);
+    c = q.rgb * q.rgb * .35 * uRoadTint * (.84 + .32 * n1.r); detail = q.g;
 #ifdef FINE
-  { vec4 t2 = texture(uGroundTex, vec3(vXY / uRoad.y * .27, uRoad.x)); t = mix(t, t2, smoothstep(8., 30., dist) * .55); }
+    if (dist < 9.) { vec4 t = texture(uGroundTex, vec3(vXY / uRoad.y, uRoad.x)); float k = dot(t.rgb, vec3(.33)) / .115; c *= mix(1., clamp(k, .35, 2.2), smoothstep(9., 3., dist) * .7 * step(a, half_)); }
 #endif
-  float edge = half_ + (n2.r - .5) * .55 + (n1.g - .5) * .4, alpha = 1. - smoothstep(edge - .10 * uRoad2.x, edge + .75 * uRoad2.x, a); if (alpha < .01) discard;
-  t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(.33))) * .35 + vec3(.075) * step(.5, uRoad.z), smoothstep(2., 16., dist) * .55 * step(.5, uRoad.z)); vec3 c = t.rgb * uRoadTint * (.80 + .40 * n1.r); float far_ = smoothstep(6., 26., end); float lane = half_ * .5, rut = exp(-pow((abs(a - lane) - .72) * 2.4, 2.)) * far_, rough = .72, crack = uRoad.z * mix(.4, 1., far_);
-  c *= 1. - .20 * rut * (.6 + .8 * n1.b) * (1. - uRoad2.y); c *= mix(1., map.r, crack * .75); c = mix(c, vec3(.012), map.g * crack * .8 * step(.35, map.b)); c *= mix(1., .80 + .40 * map.b, crack); c *= 1. - .35 * smoothstep(half_ - .7, half_ + .2, a + (n2.g - .5) * .6) * (1. - uRoad2.y) * smoothstep(3.5, 9., end); // dirt at the edge, but not across a junction
- 
-  if (uRoad2.y > 0.) { c *= 1. - rut * .30 * uRoad2.y; rough -= rut * .32 * uRoad2.y; }
-  // paint, worn where the wheels run
-  float paint = 0.; vec3 pc = vec3(.62, .60, .55); if (uRoad.w > .5) { float worn = smoothstep(.25, .62, n2.b * .6 + n1.a * .5 + .12), w = .055, aa = fwidth(d) + .012; float mid = 1. - smoothstep(w, w + aa, a), dash = smoothstep(0., .12, abs(fract(s / 9.) - .5) - .17); if (uRoad.w > 1.5) { mid = max(1. - smoothstep(w, w + aa, abs(a - .12)), 0.); dash = 1.; pc = mix(vec3(.62, .43, .06), pc, step(1., a)); } float side = 1. - smoothstep(w, w + aa, abs(a - half_ + .32)); paint = max(mid * dash, side * .8) * worn * smoothstep(9., 15., end); c = mix(c, pc, paint * .9); }
-  // water: in the low places first
-  float wet = uEarth.w, low = map.a * .6 + n1.b * .55 - rut * .10, pool = smoothstep(.60, .52, low) * smoothstep(.35, .8, wet) * smoothstep(half_ + .4, half_ - .5, a), film = wet * (.75 + .25 * n2.a); vec3 N = normalize(vN);
+    float l = q.a * 408.96 - 153.96, damp = min(l / 140., 1.) * smoothstep(0., .5, wet); pool = smoothstep(144., 158., l - (1. - wet) * 34. + (n1.b - .5) * 24.) * smoothstep(.3, .7, wet); c *= 1. - .52 * damp; c = mix(c, vec3(.012, .011, .009), pool * .62); film = damp; rough = mix(mix(.66, .36, damp), .06, pool);
+  } else {
+    n2 = NOISE2(n1, vXY / 3.1); float edge = half_ + (n2.r - .5) * .55 + (n1.g - .5) * .4; alpha = 1. - smoothstep(edge - .10 * uRoad2.x, edge + .75 * uRoad2.x, a); if (alpha < .01) discard; vec4 t = textureGrad(uGroundTex, vec3(vXY / uRoad.y, uRoad.x), dx / uRoad.y, dy / uRoad.y);
+#ifdef FINE
+    { vec4 t2 = textureGrad(uGroundTex, vec3(vXY / uRoad.y * .27, uRoad.x), dx / uRoad.y * .27, dy / uRoad.y * .27); t = mix(t, t2, smoothstep(8., 30., dist) * .55); }
+#endif
+    c = t.rgb * uRoadTint * (.80 + .40 * n1.r); detail = 1.; float far_ = smoothstep(6., 26., end), lane = half_ * .5, rut = exp(-pow((abs(a - lane) - .72) * 2.4, 2.)) * far_; rough = .72; c *= 1. - .20 * rut * (.6 + .8 * n1.b) * (1. - uRoad2.y); c *= 1. - .35 * smoothstep(half_ - .7, half_ + .2, a + (n2.g - .5) * .6) * (1. - uRoad2.y) * smoothstep(3.5, 9., end); // dirt at the edge, but not across a junction
+    if (uRoad2.y > 0.) { c *= 1. - rut * .30 * uRoad2.y; rough -= rut * .32 * uRoad2.y; }
 #ifdef BUMP
-  if (dist < 14.) N = bump(N, t.a * .010 * (1. - pool) - (1. - map.r) * .012 * crack, pow(1. - dist / 14., 1.5));
+    if (dist < 14.) N = bump(N, t.a * .010, pow(1. - dist / 14., 1.5));
 #endif
+    float low = n2.b * .6 + n1.b * .55 - rut * .10; pool = smoothstep(.60, .52, low) * smoothstep(.35, .8, wet) * smoothstep(half_ + .4, half_ - .5, a); film = wet * (.75 + .25 * n2.a); c *= mix(1., mix(.52, .30, pool), film); rough = mix(rough, mix(.40, .06, pool), film);
+  }
+  // paint, worn where the wheels run
+  float paint = 0.; vec3 pc = vec3(.62, .60, .55); if (uRoad.w > .5) { float worn = smoothstep(.10, .30, detail + n1.a * .25 - .05), w = .055, aa = fwidth(d) + .012; float mid = 1. - smoothstep(w, w + aa, a), dash = smoothstep(0., .12, abs(fract(s / 9.) - .5) - .17); if (uRoad.w > 1.5) { mid = max(1. - smoothstep(w, w + aa, abs(a - .12)), 0.); dash = 1.; pc = mix(vec3(.62, .43, .06), pc, step(1., a)); } float side = 1. - smoothstep(w, w + aa, abs(a - half_ + .32)); paint = max(mid * dash, side * .8) * worn * smoothstep(9., 15., end); c = mix(c, pc * (1. - .5 * film), paint * .85); }
   if (pool > .01) { float w = uEye.w; vec2 r = (texture(uNoise, vXY / 1.7 + vec2(w * .05, w * .03)).rg + texture(uNoise, vXY / 1.1 - vec2(w * .04, w * .06)).gb - 1.) * .05 * (.3 + uMist.z); N = normalize(mix(N, normalize(vec3(r, 1.)), pool)); }
-  c *= mix(1., mix(.52, .30, pool), film); rough = mix(rough, mix(.34 + .12 * t.a, .06, pool), film); vec3 col = lit(c, N, 1., rough, mix(.12, 1., film), mix(.55, 1., pool)); // paint shines back at the lamps
+  // the wet road mirrors the picture itself: a puddle sharply, a film of water on rough stones as a wide blur of what stands above the road. As in native/sky.h
+  float far_ok = 0.; vec3 seen = vec3(0.); if (uMirror.z > .5 && max(film, pool) > .02) {
+    vec3 dir = vP / dist; float flat_ = max(length(dir.xy), .01), cs = max(-dir.z, 0.); vec4 q = uVP * vec4(vP + (vec3(dir.xy, -dir.z) + vec3(N.xy * .8 * pool, 0.)) / flat_ * 26., 1.); if (q.w > .1) { vec2 uv = q.xy / q.w * .5 + .5; far_ok = smoothstep(0., .04, uv.x) * smoothstep(1., .96, uv.x); uv.y = clamp(uv.y, gl_FragCoord.y / uMirror.y, .995); float ff = .02 + .44 * pow(1. - cs, 3.), fp = .02 + .98 * pow(1. - cs, 5.), up = .10 / tan(.5 * uMirror.w), j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;
+      if (film * (1. - pool) > .02) { vec3 s = vec3(0.); for (int i = 0; i < 8; i++) { float k = (float(i) + .5 + j * .6) / 8.; s += undo(texture(uBack, vec2(uv.x + (float(i & 1) - .5 + j * .8) * .012, min(uv.y + k * k * up * 1.4, .995))).rgb); } seen += s / 8. * ff * film * (1. - pool); } if (pool > .02) seen += undo(texture(uBack, uv).rgb) * fp * pool; } }
+  vec3 col = lit(c, N, 1., rough, mix(.12 + .88 * film, 1., pool), mix(.6, 1., pool) * (1. - far_ok)) + seen * far_ok; // paint shines back at the lamps
   if (paint > .02) { vec3 L, q = lampAt(0, vP, L); col += pc * q * paint * .5 * max(dot(L, normalize(-vP)), 0.); }
   col = col * vFog.a + vFog.rgb + AIR_PIXEL(vP); o = vec4(shine(col) + (grain(gl_FragCoord.xy) - .5) / 255., alpha);
 }`;
@@ -85,17 +97,17 @@ export class LandView {
   }
   compile(defs) { const g = this.gfx; this.pGround = g.program('ground', GROUND_VS, GROUND_FS, defs); this.pRoad = g.program('road', ROAD_VS, ROAD_FS, defs); this.pWater = g.program('water', WATER_VS, WATER_FS, defs); }
   /** Another world. */
-  open(ground) { this.close(); this.ground = ground; this.land = ground.land; this.bands = ground.roads.edges.map((e) => this.band(e)).flat(); for (const n of ground.roads.nodes) this.bands.push(this.disc(n)); }
+  open(ground) { this.close(); this.ground = ground; this.land = ground.land; const R = this.land.road; this.wide = R.crack ? R.edge + .75 : .8; this.dip = R.crack && R.edge > .3 ? .01 : .05; this.bands = ground.roads.edges.map((e) => this.band(e)).flat(); for (const n of ground.roads.nodes) this.bands.push(this.disc(n)); }
   close() { const gl = this.gfx.gl; for (const t of this.tiles.values()) this.drop(t); this.tiles.clear(); for (const b of this.bands ?? []) { gl.deleteVertexArray(b.vao); for (const x of b.buf) gl.deleteBuffer(x); } this.bands = []; }
   drop(t) { const gl = this.gfx.gl; for (const m of t.mesh) if (m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.buf); } }
 
   make(tx, ty, level) { // heights, normals and what the ground is made of
     const n = SIZES[level], m = n + 3, step = TILE / n, G = this.ground, L = this.land, x0 = tx * TILE, y0 = ty * TILE, w = n + 3, H = new Float32Array(w * w), over = new Float32Array(w * w); let lo = 1e9, hi = -1e9;
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const z = G.height(x0 + (i - 1) * step, y0 + (j - 1) * step); H[j * w + i] = z; over[j * w + i] = G.hit.over; if (z < lo) lo = z; if (z > hi) hi = z; }
-    const data = new ArrayBuffer(m * m * 12), f = new Float32Array(data), s = new Int8Array(data), u = new Uint8Array(data), sd = this.ground.seed, wood = L.trees[0][1] > 12 ? 1 : 0;
+    const data = new ArrayBuffer(m * m * 12), f = new Float32Array(data), s = new Int8Array(data), u = new Uint8Array(data), sd = this.ground.seed, wood = Math.min(1, L.wood ?? 0);
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
       const a = clamp(i, 1, n + 1), b = clamp(j, 1, n + 1), q = b * w + a, k = (j * m + i) * 3, z = H[q], o = over[q], x = x0 + (a - 1) * step, y = y0 + (b - 1) * step, nx = -(H[q + 1] - H[q - 1]) / (2 * step), ny = -(H[q + w] - H[q - w]) / (2 * step), l = 1 / Math.sqrt(nx * nx + ny * ny + 1);
-      const under = 1 - smooth(-.6, .35 + step * .6, o); f[k] = z - under * (.05 + step * .11) - (i !== a || j !== b ? .6 + step * .5 : 0); s[k * 4 + 4] = nx * l * 127; s[k * 4 + 5] = ny * l * 127; s[k * 4 + 6] = l * 127; s[k * 4 + 7] = 127 * (wood ? .42 + .58 * (1 - smooth(4, 22, o)) : 1);
+      const under = 1 - smooth(-.6, .35 + step * .6, o); f[k] = z - under * (.05 + step * .11) - (i !== a || j !== b ? .6 + step * .5 : 0); s[k * 4 + 4] = nx * l * 127; s[k * 4 + 5] = ny * l * 127; s[k * 4 + 6] = l * 127; s[k * 4 + 7] = 127 * G.dusk(o, 5.2) * (1 - .30 * wood * smooth(1, 4, o));
       const patch = clamp01(noise(x / 17, y / 17, sd + 3) * 1.6 + .25) * (L.city ? .4 : 1), verge = 1 - smooth(.3, 2.0, o + noise(x / 2.3, y / 2.3, sd + 4) * .8), steep = smooth(.75, .55, l) + clamp01(noise(x / 41, y / 41, sd + 5) * 2.4 - 1) * .8; const w2 = verge, w3 = clamp01(steep) * (1 - w2), w1 = patch * (1 - w2) * (1 - w3), w0 = Math.max(0, 1 - w1 - w2 - w3); u[k * 4 + 8] = w0 * 255; u[k * 4 + 9] = w1 * 255; u[k * 4 + 10] = w2 * 255; u[k * 4 + 11] = w3 * 255;
     }
     const gl = this.gfx.gl, buf = this.gfx.buffer(new Uint8Array(data)), vao = this.gfx.array([[0, 1, gl.FLOAT, false, 12, 0, buf], [1, 4, gl.BYTE, true, 12, 4, buf], [2, 4, gl.UNSIGNED_BYTE, true, 12, 8, buf]], this.index[level].buf); return { vao, buf, lo, hi, level };
@@ -105,15 +117,15 @@ export class LandView {
     for (let i0 = 0; i0 < e.n - 1; i0 += piece) {
       const i1 = Math.min(i0 + piece, e.n - 1), rows_ = i1 - i0 + 1, at = [e.x[i0], e.y[i0], e.z[i0]], d = new ArrayBuffer(rows_ * cols * 32), f = new Float32Array(d), s = new Int8Array(d); let r = 0;
       for (let i = 0; i < rows_; i++) for (let c = 0; c < cols; c++) {
-        const q = i0 + i, off = C[c] < -1.1 ? -half - .8 : C[c] > 1.1 ? half + .8 : C[c] * half, x = e.x[q] + Math.cos(e.head[q]) * off, y = e.y[q] - Math.sin(e.head[q]) * off, z = G.height(x, y), n = G.normal(x, y, .8), k = (i * cols + c) * 8, sd = q * e.ds; f[k] = x - at[0]; f[k + 1] = y - at[1]; f[k + 2] = z - at[2] + .02 - (Math.abs(C[c]) > 1.1 ? .05 : 0); f[k + 3] = off; f[k + 4] = sd; f[k + 5] = half; f[k + 6] = e.loop ? 40 : Math.min(sd, e.long - sd, 40); s[k * 4 + 28] = n[0] * 127; s[k * 4 + 29] = n[1] * 127; s[k * 4 + 30] = n[2] * 127; s[k * 4 + 31] = e.head[q] / Math.PI * 127; r = Math.max(r, Math.hypot(f[k], f[k + 1], f[k + 2]));
+        const q = i0 + i, off = C[c] < -1.1 ? -half - this.wide : C[c] > 1.1 ? half + this.wide : C[c] * half, x = e.x[q] + Math.cos(e.head[q]) * off, y = e.y[q] - Math.sin(e.head[q]) * off, z = G.height(x, y), n = G.normal(x, y, .8), k = (i * cols + c) * 8, sd = q * e.ds; f[k] = x - at[0]; f[k + 1] = y - at[1]; f[k + 2] = z - at[2] + .02 - (Math.abs(C[c]) > 1.1 ? this.dip : 0); f[k + 3] = off; f[k + 4] = sd; f[k + 5] = half; f[k + 6] = e.loop ? 40 : Math.min(sd, e.long - sd, 40); s[k * 4 + 28] = n[0] * 127; s[k * 4 + 29] = n[1] * 127; s[k * 4 + 30] = n[2] * 127; s[k * 4 + 31] = e.head[q] / Math.PI * 127; r = Math.max(r, Math.hypot(f[k], f[k + 1], f[k + 2]));
       }
       const ix = []; for (let i = 0; i < rows_ - 1; i++) for (let c = 0; c < cols - 1; c++) { const a = i * cols + c; ix.push(a, a + 1, a + cols + 1, a, a + cols + 1, a + cols); } out.push(this.piece(new Uint8Array(d), ix, at, r, gl));
     } return out;
   }
   piece(bytes, ix, at, r, gl) { const vb = this.gfx.buffer(bytes), ib = this.gfx.buffer(Uint32Array.from(ix), true); return { vao: this.gfx.array([[0, 3, gl.FLOAT, false, 32, 0, vb], [1, 4, gl.FLOAT, false, 32, 12, vb], [2, 4, gl.BYTE, true, 32, 28, vb]], ib), buf: [vb, ib], n: ix.length, at, r }; }
   disc(node) { // where roads meet or end
-    const G = this.ground, e = G.roads.edges[node.ways[0].e], alone = node.ways.length === 1 && G.roads.shape === 'net', R = (alone ? 6.2 : e.half) + .8, rings = 4, seg = 20, n = 1 + rings * seg, d = new ArrayBuffer(n * 32), f = new Float32Array(d), s = new Int8Array(d);
-    for (let i = 0; i < n; i++) { const ring = i ? Math.floor((i - 1) / seg) + 1 : 0, a = i ? ((i - 1) % seg) / seg * 6.2831853 : 0, r = R * ring / rings, x = node.x + Math.sin(a) * r, y = node.y + Math.cos(a) * r, z = G.height(x, y), m = G.normal(x, y, .8), k = i * 8; f[k] = x - node.x; f[k + 1] = y - node.y; f[k + 2] = z - node.z + .012 - (ring === rings ? .05 : 0); f[k + 3] = r; f[k + 4] = 0; f[k + 5] = R - .8; f[k + 6] = 0; s[k * 4 + 28] = m[0] * 127; s[k * 4 + 29] = m[1] * 127; s[k * 4 + 30] = m[2] * 127; }
+    const G = this.ground, e = G.roads.edges[node.ways[0].e], alone = node.ways.length === 1 && G.roads.shape === 'net', wide = this.wide, R = (alone ? 6.2 : e.half) + wide, rings = 4, seg = 20, n = 1 + rings * seg, d = new ArrayBuffer(n * 32), f = new Float32Array(d), s = new Int8Array(d);
+    for (let i = 0; i < n; i++) { const ring = i ? Math.floor((i - 1) / seg) + 1 : 0, a = i ? ((i - 1) % seg) / seg * 6.2831853 : 0, r = R * ring / rings, x = node.x + Math.sin(a) * r, y = node.y + Math.cos(a) * r, z = G.height(x, y), m = G.normal(x, y, .8), k = i * 8; f[k] = x - node.x; f[k + 1] = y - node.y; f[k + 2] = z - node.z + .012 - (ring === rings ? this.dip : 0); f[k + 3] = r; f[k + 4] = 0; f[k + 5] = R - wide; f[k + 6] = 0; s[k * 4 + 28] = m[0] * 127; s[k * 4 + 29] = m[1] * 127; s[k * 4 + 30] = m[2] * 127; }
     const ix = []; for (let q = 0; q < seg; q++) { const p = (q + 1) % seg; ix.push(0, 1 + p, 1 + q); for (let r = 0; r < rings - 1; r++) { const a = 1 + r * seg + q, b = 1 + r * seg + p; ix.push(a, b, b + seg, a, b + seg, a + seg); } } return this.piece(new Uint8Array(d), ix, [node.x, node.y, node.z], R + 1, this.gfx.gl);
   }
 
@@ -133,8 +145,8 @@ export class LandView {
     for (const t of tiles) { const m = t.use, n = SIZES[m.level]; gl.uniform4f(a.uTile, t.tx * TILE - e[0], t.ty * TILE - e[1], TILE / n, n); gl.uniform2f(a.uCorner, t.tx * TILE, t.ty * TILE); gl.bindVertexArray(m.vao); g.draw(0, this.index[m.level].n); } gl.disable(gl.POLYGON_OFFSET_FILL);
   }
   /** Where there is water, the roads leave their depth behind: many of them lie above it. */
-  drawRoads(frame, see, open_ = 1) {
-    const g = this.gfx, gl = g.gl, R = this.land.road, e = frame.eye, b = g.use(this.pRoad); g.bind('uNoise', this.pictures.noise); g.bind('uGroundTex', this.pictures.ground); g.bind('uTex', this.pictures.road); g.state(1, 'mix', this.land.water !== undefined); this.setup(b, open_); gl.uniform4f(b.uRoad, R.layer, R.tile, R.crack, R.lines); gl.uniform4f(b.uRoad2, R.edge, R.ruts ?? (R.dirt > .5 ? .7 : 0), 0, 0); gl.uniform3fv(b.uRoadTint, R.tint);
+  drawRoads(frame, see, open_ = 1, mirror = null) {
+    const g = this.gfx, gl = g.gl, R = this.land.road, e = frame.eye, b = g.use(this.pRoad); g.bind('uNoise', this.pictures.noise); g.bind('uGroundTex', this.pictures.ground); g.bind('uTex', this.pictures.road); g.state(1, 'mix', this.land.water !== undefined); this.setup(b, open_); gl.uniform4f(b.uRoad, R.layer, R.tile, R.crack, this.ground.world.roads === 0 && !this.land.city ? 0 : R.lines); gl.uniform4f(b.uRoad2, R.edge, R.ruts ?? (R.dirt > .5 ? .7 : 0), 0, 0); gl.uniform3fv(b.uRoadTint, R.tint); if (b.uMirror) { gl.uniform4f(b.uMirror, mirror?.w ?? 1, mirror?.h ?? 1, mirror ? 1 : 0, frame.fov); if (!mirror) g.bind('uBack', this.pictures.noise); }
     for (const p of this.bands) { const x = p.at[0] - e[0], y = p.at[1] - e[1], z = p.at[2] - e[2]; if (Math.hypot(x, y) > see + p.r || !frame.sees(x, y, z, p.r)) continue; gl.uniform3f(b.uAt, x, y, z); gl.bindVertexArray(p.vao); g.draw(0, p.n); }
     if (this.land.water !== undefined) { const w = g.use(this.pWater); g.state(0, 'mix', false); gl.uniform4f(w.uAt, 0, 0, this.land.water, see * 1.2); gl.bindVertexArray(this.flat); g.draw(0, 6); } g.state(1);
   }

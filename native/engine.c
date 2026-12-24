@@ -14,15 +14,23 @@
 #include "things.h"
 #include "bits.h"
 
-enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_CARDS, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET };
-enum { NOTHING, GROUND, ROAD, WATER, PLANT, TAKE, CARD, CAR, BLOT, FLARE, BODY, THING, BEAM, BITS, DROPS };
-static u8 *orders; static u32 ordersRoom, viewRoom; static int ready;
+enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_NONE, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET, OP_MASK, OP_HIDE, OP_FILM, OP_WHOLE };
+enum { NOTHING, GROUND, ROAD, WATER, PLANT, REAL, CARD, CAR, BLOT, FLARE, BODY, THING, BEAM, BITS, DROPS };
+#ifdef __wasm__
+#define CUT(w, x, i) (x)
+#else
+static int cuts_[2] = { -1, -1 }; // the test program may ask for other columns: =from,to
+#define CUT(w, x, i) ((w) > 64 && cuts_[i] >= 0 ? (u32)cuts_[i] : (x))
+#endif
+static u8 *orders; static u32 ordersRoom, viewRoom, tailRoom; static int ready;
 
 static void setup(void) {
   ready = 1; for (int i = 0; i < 256; i++) { float s = i / 255.f, l = s <= .04045f ? s / 12.92f : pow1((s + .055f) / 1.055f, 2.4f); toRoot[i] = (u8)(root1(l) * 255.f + .5f); }
-  white1.w = white1.h = white1.n = white1.levels = 1; white1.layer = 1; white1.px = whitePx; rasterInit(); skyInit(); envInit(); layers = take(ROOM);
+  white1.w = white1.h = white1.n = white1.levels = 1; white1.layer = 1; white1.px = whitePx; rasterInit(); grainInit(); skyInit(); envInit(); layers = take(ROOM);
 }
-static void view(int w, int h, int x0, int x1) { aim(w, h); X0 = x0; X1 = x1; ST = x1 - x0; u32 n = ST * h; if (n > viewRoom) { give(FB); give(ZB); FB = take(n * 4 + 64); ZB = take(n * 4 + 64); viewRoom = n; } memset(ZB, 0, n * 4); memset(FB, 0, n * 4); nearCut = F.near; waterAt = -1e9f; wedgeSet(x0, x1); }
+static void view(int w, int h, int x0, int x1) { aim(w, h); X0 = x0; X1 = x1; ST = x1 - x0; const u32 n = ST * h, tail = (ST / 8 + 2) * (h / 8 + 2); if (n > viewRoom || tail > tailRoom) { tailRoom = tail; give(FB); give(ZB); give(WB); FB = take(n * 4 + tail * 4 + 64); ZB = take(n * 4 + 64); WB = take(n + 64); viewRoom = n; } memset(ZB, 0, n * 4); memset(FB, 0, n * 4); memset(topOf, 0, sizeof topOf); mirrorOn = w > 64; nearCut = F.near; waterAt = -1e9f; wedgeSet(x0, x1); }
+static u8 *mask; static int maskW, maskH; // what the cockpit covers
+static void hide(void) { for (int i = 0; i < 2048; i++) topOf[i] = 0; if (!mask) return; for (int y = 0; y < H; y++) { const u8 *a = mask + y * maskH / H * maskW, *b = mask + ((y + 1) * maskH - 1) / H * maskW; float *z = ZB + y * ST; for (int x = X0; x < X1; x++) { int p = x * maskW / W, q = ((x + 1) * maskW - 1) / W; if (a[p] & a[q] & b[p] & b[q]) z[x - X0] = 1e9f; } } for (int x = X0; x < X1; x += 4) { int y = H * 9 / 20; while (y > 0 && ZB[(y - 1) * ST + x - X0] < 1e8f) y--; if (((x - X0) >> 2) < 2048) topOf[(x - X0) >> 2] = y; } }
 static void draw(const u32 *o) { // program, corners, first, count, copies, side + 1, edges only?, first copy, four pictures, numbers
   u32 prog = o[0], first = o[2], count = o[3], copies = o[4], from = o[7]; int side = (int)o[5] - 1, extra = o[6]; const u32 *tex = o + 8; const float *u = (const float *)(o + 13); Vao *v = o[1] < MOSTID ? vaos[o[1]] : 0; const u8 *inst = 0; u32 stride = prog == BITS ? 32 : 16;
   if (prog == PLANT || prog == CARD || prog == BITS) { if (!v) return; int b = v->a[prog == BITS ? 1 : 5].buf; if (b < 0 || b >= MOSTID || !bufs[b].p) return; if ((from + copies) * stride > bufs[b].n) return; inst = bufs[b].p + from * stride; }
@@ -31,8 +39,8 @@ static void draw(const u32 *o) { // program, corners, first, count, copies, side
     case ROAD: if (v) drawRoad(v, first, count, u, tex, extra); break;
     case WATER: drawWater(u, tex); break;
     case PLANT: drawPlants(v, first, count, inst, copies, u, tex); break;
-    case TAKE: if (v) takePicture(v, first, count, u, tex); break;
     case CARD: drawCards(inst, copies, u, tex); break;
+    case REAL: if (v) drawReal(v, first, count, u, tex, side); break;
     case CAR: if (v) drawCar(v, first, count, u, tex, side, extra); break;
     case BLOT: drawBlot(u); break;
     case FLARE: drawFlare(u); break;
@@ -65,16 +73,19 @@ OUT void run(u32 bytes) {
     case OP_TEX: if (o[0] < 4096) { texFree(o[0]); texNew(o[0], o[1], o[2], o[3], o[4], o[5]); } o += 6; break;
     case OP_FILL: if (o[0] < 4096) texFill(o[0], o[1], o + 3); o += 3 + o[2]; break;
     case OP_MIPS: if (o[0] < 4096 && texs[o[0]]) texShrink(texs[o[0]]); o++; break;
-    case OP_CARDS: if (o[0] < 4096 && o[1] < 4096 && texs[o[0]] && texs[o[1]]) cardShrink(texs[o[0]], texs[o[1]]); o += 2; break;
     case OP_FREETEX: if (o[0] < 4096) texFree(o[0]); o++; break;
     case OP_FRAME: readFrame((const float *)o); o += 176; break;
-    case OP_VIEW: view(o[0], o[1], o[2], o[3]); o += 4; break;
+    case OP_VIEW: view(o[0], o[1], CUT(o[0], o[2], 0), CUT(o[0], o[3], 1)); o += 4; break;
     case OP_DRAW: draw(o); o += 13 + o[12]; break;
-    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 3) : 0, o, o[2])); o += 3 + o[1]; break;
+    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 3) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish()); } o += 3 + o[1]; break;
     case OP_SIDE: envFold(o[0]); o++; break;
     case OP_PART: bufPart(o[0], o[1], o[2], (const u8 *)(o + 4), o[3]); o += 4 + ((o[3] + 3) >> 2); break;
     case OP_FILLPART: if (o[0] < 4096) texPart(o[0], o[1], o[2], o + 4, o[3]); o += 4 + o[3]; break;
     case OP_FORGET: if (o[0] < MOSTID && vaos[o[0]]) { meshFree(vaos[o[0]]->mesh); vaos[o[0]]->mesh = 0; } o++; break;
+    case OP_MASK: give(mask); mask = 0; maskW = o[0]; maskH = o[1]; if (o[2] && o[2] >= o[0] * o[1]) { mask = take(o[2] + 16); memcpy(mask, o + 3, o[2]); } o += 3 + ((o[2] + 3) >> 2); break;
+    case OP_HIDE: hide(); break;
+    case OP_WHOLE: wholeSet(o[0], o[1], o + 2); o += 2 + o[0] * o[1]; break;
+    case OP_FILM: give(cube); cubeN = o[0]; cube = take(cubeN * cubeN * cubeN * 4 + 16); memcpy(CF, o + 2, 24); memcpy(cube, o + 8, cubeN * cubeN * cubeN * 4); cubeK = (cubeN - 1) / *(const float *)(o + 1); o += 8 + cubeN * cubeN * cubeN; break;
     default: return;
   }
 }
@@ -83,7 +94,7 @@ OUT void wipe(void) {
 #ifdef __wasm__
   heapAt = 0;
 #endif
-  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0;
+  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; small_ = 0; smallRoom = 0; whole = 0; wholeRoom = 0; wholeW = 0; nearUp = 0; nearRoom = 0;
 }
 OUT u32 *strip(void) { return FB; }
 OUT u32 *depths(void) { return (u32 *)ZB; }
@@ -92,7 +103,7 @@ OUT u32 *depths(void) { return (u32 *)ZB; }
 #include <time.h>
 __attribute__((noinline)) void last(u32 bytes) { run(bytes); __asm__ volatile(""); }
 int main(int n, char **v) { // engine-native stream... : carries out recorded lists; the last one is timed and saved as a picture
-  double t = 0; int rounds = 1; for (int i = 1; i < n; i++) { if (v[i][0] == '-') { rounds = atoi(v[i] + 1); continue; } FILE *f = fopen(v[i], "rb"); if (!f) return 1; fseek(f, 0, SEEK_END); u32 size = ftell(f); rewind(f); u8 *p = need(size); if (fread(p, 1, size, f) != size) return 1; fclose(f); 
+  double t = 0; int rounds = 1; for (int i = 1; i < n; i++) { if (v[i][0] == '-') { rounds = atoi(v[i] + 1); continue; } if (v[i][0] == '=') { sscanf(v[i] + 1, "%d,%d", cuts_, cuts_ + 1); continue; } FILE *f = fopen(v[i], "rb"); if (!f) return 1; fseek(f, 0, SEEK_END); u32 size = ftell(f); rewind(f); u8 *p = need(size); if (fread(p, 1, size, f) != size) return 1; fclose(f); 
 #ifdef TIMES
     if (i == n - 1) { run(size); memset(spent, 0, sizeof spent); memset(calls, 0, sizeof calls); memset(cnt, 0, sizeof cnt); }
 #endif
@@ -108,7 +119,7 @@ int main(int n, char **v) { // engine-native stream... : carries out recorded li
     printf("%d x %d, %.2f ms on average, %.1f M cycles at best\n", ST, H, t / rounds, all_); }
 #ifdef TIMES
   for (int i = 0; i < 16; i++) spent[i] = least[i] * rounds;
-  { static const char *N[] = { "resolve", "ground", "road", "water", "plant", "take", "card", "car", "blot", "flare", "body", "thing", "beam", "bits", "drops" }; for (int i = 0; i < 15; i++) if (calls[i]) printf("  %-8s %5llu calls %8.3f M cycles %7llu triangles %6llu painted %6llu groups %7llu pixels %6.0f cycles/group\n", N[i], calls[i] / rounds, spent[i] / 1e6 / rounds, cnt[i][0] / rounds, cnt[i][1] / rounds, cnt[i][2] / rounds, cnt[i][3] / rounds, cnt[i][2] ? (double)spent[i] / cnt[i][2] : 0.); }
+  { static const char *N[] = { "resolve", "ground", "road", "water", "plant", "real car", "card", "car", "blot", "flare", "body", "thing", "beam", "bits", "drops", "finish" }; for (int i = 0; i < 16; i++) if (calls[i]) printf("  %-8s %5llu calls %8.3f M cycles %7llu triangles %6llu painted %6llu groups %7llu pixels %6.0f cycles/group\n", N[i], calls[i] / rounds, spent[i] / 1e6 / rounds, cnt[i][0] / rounds, cnt[i][1] / rounds, cnt[i][2] / rounds, cnt[i][3] / rounds, cnt[i][2] ? (double)spent[i] / cnt[i][2] : 0.); }
 #endif
   FILE *f = fopen("out.ppm", "wb"); fprintf(f, "P6 %d %d 255\n", ST, H); for (int i = 0; i < ST * H; i++) fwrite(FB + i, 1, 3, f); fclose(f); return 0;
 }
