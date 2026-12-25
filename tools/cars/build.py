@@ -20,7 +20,7 @@ def loft(shape):
 
 
 class Part:
-    def __init__(self, mat, f, lo, hi, tris, step=.012, mirror=True, keep=None, rules=()): self.__dict__.update(locals())
+    def __init__(self, mat, f, lo, hi, tris, step=.012, mirror=True, keep=None, rules=(), by=None): self.__dict__.update(locals()) # by: the surface that it follows, where its own edges would only spoil how it shines
 
 
 def body(c):
@@ -40,7 +40,7 @@ def body(c):
     trim = lambda d, reg: less(skin(d, reg), grow(solid, -.030)) # what stands on the body ends inside its wall, or whoever sits in the car looks at the back of it
     on = lambda d: (lambda P: np.abs(solid(*P.T) - d) < .004) # only the outer face of such a skin
     for reg in c.get('windows', []): # pane, and the hole for it
-        hole = both(reg, less(grow(solid, .02), grow(solid, -.10))); shell = less(shell, hole); add('glass', skin(-.012, grow(reg, .012)), *big, 300, step=.014, keep=on(-.012))
+        hole = both(reg, less(grow(solid, .02), grow(solid, -.10))); shell = less(shell, hole); add('glass', skin(-.012, grow(reg, .012)), *big, 300, step=.014, keep=on(-.012), by=solid) # a pane is as smooth as the body around it, up to its rim
         if c.get('frames'): add(c['frames'], trim(.004, less(grow(reg, .014), grow(reg, .001))), *big, 240, step=.009)
     for mat, reg, deep, n in c.get('set', []): # lamps, grilles: sunk (deep < 0) or standing out
         if deep < 0: shell = less(shell, both(reg, less(grow(solid, .03), grow(solid, deep))))
@@ -97,7 +97,7 @@ def make(c, look=None):
         a, b, d = (P[T[:, k]] for k in range(3)); fn = np.cross(b - a, d - a); ar = np.linalg.norm(fn, axis=1); T, fn, ar = T[ar > 1e-9], fn[ar > 1e-9], ar[ar > 1e-9]; fn = fn / ar[:, None]; mid = P[T].mean(1); g = gradient(p.f, mid); flip = (g * fn).sum(1) < -.2; T[flip] = T[flip][:, ::-1]; fn[flip] *= -1
         m = np.full(len(T), M[p.mat]); done = np.zeros(len(T), bool)
         for cond, name in p.rules: hit = cond(mid, fn) & ~done; m[hit] = M[name]; done |= hit
-        raw.append(corners(P, T, p.f, m))
+        raw.append(corners(P, T, p.by or p.f, m))
     P = np.concatenate([r[0] for r in raw]); N = np.concatenate([r[1] for r in raw]); m = np.concatenate([r[2] for r in raw]); off = np.cumsum([0] + [len(r[0]) for r in raw]); T = np.concatenate([r[3] + o for r, o in zip(raw, off)])
     opaque = T[m[T[:, 0]] != M['glass']]; bp, bt = [tuple(p) for p in P], [tuple(map(int, t)) for t in opaque]
     for w in c['wheels']: # wheels keep the light out of their arches
@@ -123,11 +123,11 @@ def far(o, share, near=None): # farther away: fewer triangles, small things go. 
         key = np.round(o['P'] * 2000).astype(int); own = np.unique(T); u, inv = np.unique(key[own], axis=0, return_inverse=True); inv = inv.ravel(); full = np.zeros(len(o['P']), int); full[own] = inv; P = np.zeros((len(u), 3)); P[inv] = o['P'][own]; W = full[T]
         lab = connected_components(coo_matrix((np.ones(len(W) * 2), (np.concatenate([W[:, 0], W[:, 1]]), np.concatenate([W[:, 1], W[:, 2]]))), shape=(len(P),) * 2), directed=False)[1][W[:, 0]]; tree = cKDTree(np.concatenate([o['P'][own], o['N'][own] * .3], 1)); seen = {}
         for piece in np.unique(lab):
-            w = W[lab == piece]; q = P[np.unique(w)]; size = np.sort(np.ptp(q, 0)); lamp = name in ('tail', 'head', 'lamp'); want = int(len(w) * share * (.5 if name in hidden and not near else 1)); floor = 40 if near else 16
+            w = W[lab == piece]; q = P[np.unique(w)]; size = np.sort(np.ptp(q, 0)); lamp = name in ('tail', 'head', 'lamp'); want = int(len(w) * share * (.5 if name in hidden and not near else 1)); floor = (90 if lamp or name == 'glass' else 40) if near else 30 if lamp else 16
             if want < floor:
                 if not near and not lamp and size[1] < .16: continue # a bar or a strip: better nothing than a blade
                 want = min(len(w), floor)
-            Q, R = thin(P, w, want)
+            Q, R = thin(P, w, want); out = (.006 if near else .016) if lamp or name in ('turn', 'white', 'sign') else 0 # the paint around it is coarser now: a lamp must not drown in it
             if not len(R): continue
             a, b, c = (Q[R[:, k]] for k in range(3)); fn = np.cross(b - a, c - a); l = np.linalg.norm(fn, axis=1); R, fn = R[l > 1e-9], (fn / (l[:, None] + 1e-12))[l > 1e-9]
             if not len(R): continue
@@ -135,7 +135,7 @@ def far(o, share, near=None): # farther away: fewer triangles, small things go. 
             for i in range(len(R)):
                 for k in range(3):
                     v, j = R[i, k], J[i, k]; n = o['N'][j]; n = fn[i] if n @ fn[i] < .3 else n; q = (piece, v, tuple(np.round(n * 3).astype(int)))
-                    if q not in seen: seen[q] = at; at += 1; OP.append(Q[v]); ON.append(n); OM.append(mt); OA.append(o['A'][j])
+                    if q not in seen: seen[q] = at; at += 1; OP.append(Q[v] + n * out); ON.append(n); OM.append(mt); OA.append(o['A'][j])
                     ix[i, k] = seen[q]
             OT.append(ix)
     return {'P': np.array(OP), 'N': np.array(ON), 'm': np.array(OM), 'A': np.array(OA), 'T': np.concatenate(OT)}
