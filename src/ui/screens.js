@@ -1,4 +1,5 @@
 // Every page of the menu. Each gives an element; what happens when something is pressed is in app.js.
+import { RELEASE, DAY } from '../core/release.js';
 import { el, chips, slide, dots, arrowBack, put } from './dom.js';
 import { MapView } from './map.js';
 import { MODES, MONSTERS, TURN, cleanRules } from '../game/rules.js';
@@ -20,7 +21,7 @@ const field = (name, value, max, on, props = {}) => el('label.stack', {}, el('h3
 export function home(a) {
   const f = (cls, name, sub, go) => el(`button.finger${cls}`, { onclick: go }, el('b', {}, name), sub ? el('span', {}, sub) : null);
   return el('div.home', {}, el('h1.title', {}, a.rules.words.title || 'Headlights'), el('nav.post', {}, f('.big.friends', 'Play with friends', 'Make a room, or type a 6-digit code', () => a.show('friends')), f('.danger', 'Monster hunt', 'It’s out there. Find the fuel, get out', () => a.setup('hunt')), f('', 'Crews', 'One drives, one has the map, two shoot', () => a.setup('crew')), el('div.pair', {}, f('', 'Race', null, () => a.setup('race')), f('', 'Free drive', null, () => a.setup('free'))), el('div.pair', {}, f('.place', 'Garage', null, () => a.show('garage')), f('.place', 'You', null, () => a.show('you'))), el('div.pair', {}, f('.plain', 'Settings', null, () => a.show('settings')), f('.plain', 'How to play', null, () => a.show('help')))),
-    el('div.foot', {}, el('button', { onclick: () => a.show('reader') }, 'Read a map by code'), el('button', { onclick: () => a.saveFile() }, 'Save this game as a file'), el('button', { onclick: () => a.show('credits') }, 'Credits')), el('div.corner', {}, `${a.me.person.name} and the ${a.me.car.car}`));
+    el('div.foot', {}, el('button', { onclick: () => a.show('reader') }, 'Read a map by code'), el('button', { onclick: () => a.saveFile() }, 'Save this game as a file'), el('button', { onclick: () => a.show('credits') }, 'Credits'), el('span.release', {}, `Version ${RELEASE}, ${DAY}`)), el('div.corner', {}, `${a.me.person.name} and the ${a.me.car.car}`));
 }
 export function friends(a) {
   const code = el('input.code', { type: 'text', inputmode: 'numeric', maxlength: '7', placeholder: '000 000', 'aria-label': 'Room code', autocomplete: 'off', oninput: (e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = d.length > 3 ? `${d.slice(0, 3)} ${d.slice(3)}` : d; if (d.length === 6) a.join(d); }, onkeydown: (e) => { if (e.key === 'Enter') a.join(code.value); } }); const say = el('div.note', {}, a.joinText || 'Everybody needs this same file. The code is all they have to type.');

@@ -12,7 +12,9 @@ A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt 
 2. Double-click the file. It needs an up-to-date browser, but no graphics card. It is tested in Chrome's engine (Chrome, Edge, Chromebooks) and in Firefox; Safari should work too.
 3. That's all. The file is the whole game (26 MB) and starts without internet. It wants about 1.4 GB of memory while it runs.
 
-Give the same file to your friends. Everybody needs the same version.
+**The newest file is version 7, 25 December 2026.** The menu says at the bottom which one you have; if it says nothing there, the file is older. If your Downloads folder still holds an older `headlights.html`, the browser calls the new one `headlights (1).html`, so delete the old one first.
+
+Give the same file to your friends: everybody needs the same version.
 
 ## Together
 
