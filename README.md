@@ -100,7 +100,7 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 
 ![Four people beside a rally car: a driver with helmet, someone in a field jacket, someone in dungarees with a cowboy hat, a skeleton with a pumpkin for a head](docs/people.jpg)
 
-![The start page: a driver beside a white rally car, evening sun in the forest](docs/start.jpg)
+![The start page: a driver beside a white rally car at the kerb in front of a hotel, evening sun](docs/start.jpg)
 
 ## Weak computers, and browsers without 3D
 

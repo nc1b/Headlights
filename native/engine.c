@@ -88,14 +88,14 @@ OUT void run(u32 bytes) {
     case OP_VIEW: view(o[0], o[1], o[2], o[3], o + 4); inSight = 0; o += 10; break;
     case OP_CRISP: sharpen = (int)o[0]; o++; break;
     case OP_DRAW: draw(o); o += 13 + o[12]; break;
-    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 5) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish()); FB[ST * H + GW * GH] = inSight ? inSight : (u32)(ST * H); } o += 5 + o[1]; break;
+    case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 5) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish()); FB[ST * H + BOTH] = inSight ? inSight : (u32)(ST * H); } o += 5 + o[1]; break;
     case OP_SIDE: envFold(o[0]); o++; break;
     case OP_PART: bufPart(o[0], o[1], o[2], (const u8 *)(o + 4), o[3]); o += 4 + ((o[3] + 3) >> 2); break;
     case OP_FILLPART: if (o[0] < 4096) texPart(o[0], o[1], o[2], o + 4, o[3]); o += 4 + o[3]; break;
     case OP_FORGET: if (o[0] < MOSTID && vaos[o[0]]) { meshFree(vaos[o[0]]->mesh); vaos[o[0]]->mesh = 0; } o++; break;
     case OP_MASK: give(mask); mask = 0; maskW = o[0]; maskH = o[1]; if (o[2] && o[2] >= o[0] * o[1]) { mask = take(o[2] + 16); memcpy(mask, o + 3, o[2]); } o += 3 + ((o[2] + 3) >> 2); break;
     case OP_HIDE: hide(); break;
-    case OP_WHOLE: memcpy(whole, o, sizeof whole); o += GW * GH; break;
+    case OP_WHOLE: memcpy(whole, o, sizeof whole); o += BOTH; break;
     case OP_FILM: give(cube); cubeN = o[0]; cube = take(cubeN * cubeN * cubeN * 4 + 16); memcpy(CF, o + 2, 24); memcpy(cube, o + 8, cubeN * cubeN * cubeN * 4); cubeK = (cubeN - 1) / *(const float *)(o + 1); o += 8 + cubeN * cubeN * cubeN; break;
     default: return;
   }

@@ -1,5 +1,5 @@
 // Stands in for src/gl/gl.js where a browser gives a page no WebGL. The scene draws as always; what it asks for is written down here as a list of orders and sent to the threads (crew.js), and what they send back is laid side by side on the canvas.
-import { GW, GH } from './crew.js';
+import { GW, GH, BOTH } from './crew.js';
 import { UNIT } from '../gl/gl.js';
 import { restOf } from '../core/film.js';
 const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7, CARDS: 8, FREETEX: 9, FRAME: 10, VIEW: 11, DRAW: 12, RESOLVE: 13, SIDE: 14, PART: 15, FILLPART: 16, FORGET: 17, MASK: 18, HIDE: 19, FILM: 20, WHOLE: 21, CRISP: 22 }, PIECE = 1 << 20; // as in native/engine.c
@@ -89,8 +89,8 @@ export class SoftGfx {
   }
   strip(i, n, px, ms, more = 0) {
     if (ms >= 0) this.ms[i] += (ms - this.ms[i]) * .25; const f = this.waiting.get(n); if (!f) return; f.px[i] = px; f.ms[i] = ms; f.more = (f.more ?? []); f.more[i] = more; f.top = Math.max(f.top ?? 0, ms); if (--f.left) return; this.waiting.delete(n); this.fresh = true; const c = this.canvas, [, , , , W, H] = f.views[0]; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const q = this.whole ??= { d: new Uint32Array(GW * GH) }; q.d.fill(0); q.fresh = true; /* behind each piece: what the window looks like from far away, see native/sky.h */ let seen = 0, all = 0;
-    f.px.forEach((b, k) => { const [w, h, x0, x1, , , a, e] = f.views[k], wide = (e - a + 3) & ~3, tail = new Uint32Array(b, wide * H * 4, GW * GH + 1), d = q.d; for (let i = 0; i < d.length; i++) if (tail[i] >>> 31) d[i] = tail[i]; const count = tail[GW * GH]; seen += count; all += (x1 - x0) * h; if (f.ms[k] > .5) { this.extra[k] += (f.more[k] - this.extra[k]) * .1; this.speed[k] += (count / Math.max(.3, f.ms[k] - f.more[k]) - this.speed[k]) * .1; } this.page.putImageData(new ImageData(new Uint8ClampedArray(b, 0, wide * H * 4), wide, H), a, 0, 0, 0, e - a, H); }); this.seen = seen / Math.max(1, all);
+    const q = this.whole ??= { d: new Uint32Array(BOTH) }; q.d.fill(0); q.fresh = true; /* behind each piece: what the window looks like from far away, see native/sky.h */ let seen = 0, all = 0;
+    f.px.forEach((b, k) => { const [w, h, x0, x1, , , a, e] = f.views[k], wide = (e - a + 3) & ~3, tail = new Uint32Array(b, wide * H * 4, BOTH + 1), d = q.d, n = GW * GH; for (let i = 0; i < n; i++) if (tail[i] >>> 31) { d[i] = tail[i]; d[n + i] = tail[n + i]; } const count = tail[BOTH]; seen += count; all += (x1 - x0) * h; if (f.ms[k] > .5) { this.extra[k] += (f.more[k] - this.extra[k]) * .1; this.speed[k] += (count / Math.max(.3, f.ms[k] - f.more[k]) - this.speed[k]) * .1; } this.page.putImageData(new ImageData(new Uint8ClampedArray(b, 0, wide * H * 4), wide, H), a, 0, 0, 0, e - a, H); }); this.seen = seen / Math.max(1, all);
     if (this.crew.workers.length) this.backs = f.px; const t = performance.now(); this.load += (f.top - this.load) * .15; this.done_.push(t); while (this.done_.length && this.done_[0] < t - 1000) this.done_.shift(); this.rate = this.done_.length > 1 ? (this.done_.length - 1) * 1000 / (t - this.done_[0]) : 0; this.shown = n; while (this.after.length && this.after[0][0] <= n) this.after.shift()[1]();
   }
 }

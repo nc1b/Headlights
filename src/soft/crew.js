@@ -5,9 +5,9 @@ const VECTORS = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 
 /** Does this browser have the vector unit? */
 export function quick() { try { return WebAssembly.validate(VECTORS); } catch { return false; } }
 /** The whole window in so many squares, see native/sky.h. */
-export const GW = 80, GH = 45;
+export const GW = 80, GH = 45, BOTH = GW * GH * 2; /* colours, then how near things are */
 /** Bytes that come back: our piece of the picture, behind it the squares, and how many points there were to draw. */
-const room = (v) => (((v[7] - v[6] + 3) & ~3) * v[5] + GW * GH + 1) * 4;
+const room = (v) => (((v[7] - v[6] + 3) & ~3) * v[5] + BOTH + 1) * 4;
 const after = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);
 
 export class Crew {
