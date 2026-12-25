@@ -44,3 +44,5 @@ export async function unpack(raw) {
   return { meta: head.meta, ...out };
 }
 export const pack = async (name) => unpack(await bytes(name));
+/** Many pictures in one file (tools/facades/pack.py): { meta, names, get(name) }: each is only opened when somebody asks for it. */
+export async function album(name) { const d = await bytes(name), size = new DataView(d.buffer, d.byteOffset).getUint32(4, true); if (String.fromCharCode(d[0], d[1], d[2], d[3]) !== 'HPP1') throw new Error('not one of our files'); const head = JSON.parse(new TextDecoder().decode(d.subarray(8, 8 + size))), at = 8 + size, files = new Map(head.files.map(([n, a, b]) => [n, new Blob([d.slice(at + a, at + a + b)], { type: 'image/webp' })])); return { meta: head.meta, names: head.files.map(([n]) => n), get: (n) => createImageBitmap(files.get(n), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) }; }

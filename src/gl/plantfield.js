@@ -25,9 +25,9 @@ void main() {
   vec3 sum = mix(uEarth.rgb, uSky.rgb, dome(n.z)) * ao; float nl = dot(n, uSunDir.xyz); sum += uSunCol.rgb * (max(nl, 0.) * mix(1., .75, thin) + thin * max(-nl, 0.) * .55) * (uSunDir.w > .5 && uSunDir.w < 1.5 ? shade : .55 * ao); if (uSunDir.w < 1.5) sum += uSunCol.rgb * vec3(.15, .128, .095) * (1. - .55 * max(n.z, 0.)) * ao; // the ground throws light back
   int k = int(uCount.x); for (int i = 0; i < k; i++) { vec3 L, q = lampAt(i, P, L); float d = dot(n, L); d = mix(max(d, 0.) * .85 + .10, abs(d) * .45 + .38, thin); if (uLampCol[i].w > .5 && uSunDir.w > 1.5) q *= shade; sum += q * d * (.35 + .65 * ao); }
   if (uStem.w > 0.) sum += uStem.w * vec3(.10, .75, .95) * pow(aPos.z, 1.5) * thin * (.7 + .3 * sin(t * .8 + iAt.x * .3));
-  float T = exp(-thick(P)); vC = shine(c * sum * T + glow(normalize(P)) * (1. - T) + AIR_LEAF(P)); vLayer = aCol.a * 255.; vT = vec3(aUv, 14. + vLayer); gl_Position = uVP * vec4(P, 1.);
+  float T = exp(-thick(P)); vC = shine(c * sum * T + glow(normalize(P)) * (1. - T) + AIR_LEAF(P)); vLayer = aCol.a * 255.; vT = vec3(aUv, vLayer - 1.); gl_Position = uVP * vec4(P, 1.);
 }`;
-const PLANT_FS = `uniform sampler2DArray uGroundTex; in vec3 vC; in vec3 vT; flat in float vLayer; out vec4 o; void main() { vec3 c = vC; if (vLayer > .5) { if (vLayer > 4.5) c *= .14 + .74 * min(texture(uGroundTex, vec3(vT.xy * vec2(.5, .36), 15.)).g / .056, 2.4); else { float m = vLayer < 1.5 ? .056 : vLayer < 2.5 ? .363 : vLayer < 3.5 ? .096 : .059; c *= .35 + .65 * min(texture(uGroundTex, vT).g / m, 2.2); } } o = vec4(c, 1.); }`;
+const PLANT_FS = `uniform sampler2DArray uGroundTex; in vec3 vC; in vec3 vT; flat in float vLayer; out vec4 o; void main() { vec3 c = vC; if (vLayer > .5) { if (vLayer > 4.5) c *= .14 + .74 * min(texture(uGroundTex, vec3(vT.xy * vec2(.5, .36), 0.)).g / .056, 2.4); else { float m = vLayer < 1.5 ? .056 : vLayer < 2.5 ? .363 : vLayer < 3.5 ? .096 : .059; c *= .35 + .65 * min(texture(uGroundTex, vT).g / m, 2.2); } } o = vec4(c, 1.); }`;
 const SHADE_VS = LIGHT + LEAF_VS + `layout(location=5) in vec3 iAt; layout(location=6) in vec4 iHow; void main() { float turn = iHow.x * 6.2831853, sc = iHow.y * 6.375, cs = cos(turn), sn = sin(turn); vec3 p = (uLo + uSize * aPos.xyz) * sc; p.xy = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y); gl_Position = uShadowVP * vec4(iAt - uEye.xyz + p, 1.); }`;
 export const SHADE_FS = `out vec4 o; void main() { o = vec4(1.); }`;
 // ---- the pictures: they stand upright and turn to the eye. The same light as in native/plants.h
@@ -83,6 +83,7 @@ export class PlantField {
   /** What one could run into near a place, whether it can be seen or not: rows of x, y, radius, top, kind. */
   solids(x, y) { const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), key = tileKey(tx, ty); let q = this.tiles.get(key); if (!q) this.tiles.set(key, q = { trees: null, small: null, solids: null }); if (!q.solids) { const r = this.scatter.trees(tx, ty); q.trees = r.plants; q.solids = r.solids; } return q.solids; }
 
+  treesAt(tx, ty) { const key = tileKey(tx, ty); let q = this.tiles.get(key); if (!q) this.tiles.set(key, q = { trees: null, small: null, solids: null }); if (!q.trees) { const r = this.scatter.trees(tx, ty); q.trees = r.plants; q.solids = r.solids; } return q.trees; }
   /** The car has broken a tree: it goes over, in direction a. o: from solids(). */
   fell(o, a, speed) { const q = this.tiles.get(tileKey(Math.floor(o.x / TILE), Math.floor(o.y / TILE))), g = q?.trees?.find((g) => g.id === o.id); if (!g) return; const i = o.at * 4, row = g.data.slice(i, i + 4); if (!(row[3] >> 8 & 255)) return; g.data[i + 3] = (g.data[i + 3] & 0xffff00ff) >>> 0; this.falls ??= []; if (this.falls.length > 15) this.falls.shift(); this.falls.push({ row, f: new Float32Array(row.buffer), x: o.x, y: o.y, a, speed, t: 0 }); }
   /** Sorts everything visible by kind and level. steps = [trunks as shapes up to here, stones and wood: fine, coarse]. */

@@ -2,7 +2,7 @@
 import { GW, GH, BOTH } from './crew.js';
 import { UNIT } from '../gl/gl.js';
 import { restOf } from '../core/film.js';
-const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7, CARDS: 8, FREETEX: 9, FRAME: 10, VIEW: 11, DRAW: 12, RESOLVE: 13, SIDE: 14, PART: 15, FILLPART: 16, FORGET: 17, MASK: 18, HIDE: 19, FILM: 20, WHOLE: 21, CRISP: 22 }, PIECE = 1 << 20; // as in native/engine.c
+const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7, CARDS: 8, FREETEX: 9, FRAME: 10, VIEW: 11, DRAW: 12, RESOLVE: 13, SIDE: 14, PART: 15, FILLPART: 16, FORGET: 17, MASK: 18, HIDE: 19, FILM: 20, WHOLE: 21, CRISP: 22, SHADE: 23, SUN: 24, KINDS: 25, WALLS: 26 }, PIECE = 1 << 20; // as in native/engine.c
 /** Programs: number, where each value lies, how many there are, which pictures, when it is drawn. */
 const P = {
   ground: [1, { uTile: 0, uCorner: 4, uLayer: 6, uMetres: 10, uTint: 14, uEmber: 26, uOpen: 27, uGlow: 28 }, 29, ['uNoise', 'uGroundTex'], 4],
@@ -45,7 +45,8 @@ export class SoftGfx {
   buffer(data) { const b = { id: this.id('b'), size: 0 }; if (ArrayBuffer.isView(data)) this.upload(b, data); return b; }
   upload(b, data) { const n = b.size = data.byteLength; if (n <= PIECE) { this.now.put(OP.BUFFER, b.id, n); this.now.raw(data); } else for (let at = 0; at < n; at += PIECE) { const k = Math.min(PIECE, n - at); this.now.put(OP.PART, b.id, n, at, k); this.now.raw(new Uint8Array(data.buffer, data.byteOffset + at, k)); this.flush(); } if (this.now.n > PIECE / 4) this.flush(); } // big things in pieces: every thread needs room for the longest list
   array(list, index) { const v = { id: this.id('v'), from: 0, each: null }; this.now.put(OP.VAO, v.id, index?.id ?? 0, list.length); for (const [at, n, type, norm, stride, off, buf, div] of list) { this.now.put(at, buf.id, n, type, norm ? 1 : 0, stride || n * KIND[type], off, div ?? 0); if (div) v.each = buf; } return v; }
-  texture(w, h, { data = null, srgb = false, mips = false, layers = 0, depth = false } = {}) { if (depth) return { id: 0, w, h }; const t = { id: this.id('t'), w, h, kind: 0, mips }; this.now.put(OP.TEX, t.id, w, h, layers || 1, mips ? 1 : 0, srgb ? 1 : 0); if (data) this.fill(t, data, w, h); return t; }
+  /** squeeze: kept in a quarter of the room (native/tex.h). */
+  texture(w, h, { data = null, srgb = false, mips = false, layers = 0, depth = false, squeeze = false } = {}) { if (depth) return { id: 0, w, h }; const t = { id: this.id('t'), w, h, kind: 0, mips }; this.now.put(OP.TEX, t.id, w, h, layers || 1, (mips ? 1 : 0) + (squeeze ? 2 : 0), srgb ? 1 : 0); if (data) this.fill(t, data, w, h); return t; }
   fill(t, data, w, h, layer = 0) {
     let px = data; if (!ArrayBuffer.isView(data)) { const wide = data.width, high = data.height; let g = typeof data.getContext === 'function' && wide === t.w && high === t.h ? data.getContext('2d') : null; if (!g) { const c = document.createElement('canvas'); c.width = t.w; c.height = t.h; g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(data, 0, 0, t.w, t.h); } px = g.getImageData(0, 0, t.w, t.h).data; }
     const n = t.w * t.h * 4; for (let at = 0; at < n; at += PIECE) { const k = Math.min(PIECE, n - at); this.now.put(OP.FILLPART, t.id, layer, at / 4, k / 4); this.now.raw(new Uint8Array(px.buffer, px.byteOffset + at, k)); if (this.now.n > PIECE / 4) this.flush(); }
@@ -60,6 +61,13 @@ export class SoftGfx {
     const p = this.prog, v = this.gl.vao; if (!p.u) return; if (p.no === 4) this.grown.add(v.id); this.draws++; this.tris += count / 3 * (copies || 1);
     const over = p.no === 7 && this.mode === 'over', put = (l, extra) => { l.put(OP.DRAW, p.no, v?.id ?? 0, first, count, copies, this.side + 1, extra, v?.from ?? 0); for (let i = 0; i < 4; i++) l.put(p.no === 6 ? this.three[i]?.id ?? 0 : this.units[UNIT[p.tex[i]]] ?? 0); l.put(p.u.length); l.floats(p.u); }; put(this.passes[over ? 6 : p.pass], over ? 1 : 0); if (p.no === 2) put(this.passes[7], 1); // roads: first what is solid, then, over the ground, the soft edges
   }
+
+  /** Shadows: see native/shade.h and shade.js. */
+  shade(which, x, y, meshes, cards, boxes, rods) { const l = this.now; l.put(OP.SHADE, which, x, y, meshes.length, cards.length / 4, boxes.length, rods.length); for (const [v, first, n, ...m] of meshes) { l.put(v.id, first, n); l.floats(m); } l.put(...cards); for (const b of boxes) l.floats(b); for (const r of rods) l.floats(r); if (l.n > PIECE / 4) this.flush(); }
+  sun(on, kx, ky, low, spots) { const l = this.now; l.put(OP.SUN, on); l.floats([kx, ky, low]); l.put(...spots); }
+  /** What the engine has to know about the pictures of walls: sizes, windows, rooms; and their relief. */
+  walls(meta, relief, n) { this.relief ??= this.buffer(new Uint8Array(4)); this.upload(this.relief, relief); const l = this.now, at = meta.names.indexOf('plain'); l.put(OP.WALLS, n, this.relief.id, n, n + 1, at < 0 ? 255 : at); meta.names.forEach((name, i) => l.floats(i === at ? [meta.sizes[i][0], meta.sizes[i][1], meta.plain, 1, 0, 0] : meta.sizes[i])); }
+  kinds(bufs, table) { const l = this.now; l.put(OP.KINDS, bufs[0].id, bufs[1].id, bufs[2].id); l.floats(table); }
 
   // ---- one picture
   /** The numbers that everything sees. A picture begins with them. */

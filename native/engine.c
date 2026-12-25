@@ -7,6 +7,7 @@
 #include "tex.h"
 #include "raster.h"
 #include "mesh.h"
+#include "shade.h"
 #include "sky.h"
 #include "fine.h"
 #include "land.h"
@@ -16,7 +17,7 @@
 #include "things.h"
 #include "bits.h"
 
-enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_NONE, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET, OP_MASK, OP_HIDE, OP_FILM, OP_WHOLE, OP_CRISP };
+enum { OP_END, OP_BUFFER, OP_FREEBUF, OP_VAO, OP_FREEVAO, OP_TEX, OP_FILL, OP_MIPS, OP_NONE, OP_FREETEX, OP_FRAME, OP_VIEW, OP_DRAW, OP_RESOLVE, OP_SIDE, OP_PART, OP_FILLPART, OP_FORGET, OP_MASK, OP_HIDE, OP_FILM, OP_WHOLE, OP_CRISP, OP_SHADE, OP_SUN, OP_KINDS, OP_WALLS };
 enum { NOTHING, GROUND, ROAD, WATER, PLANT, REAL, CARD, CAR, BLOT, FLARE, BODY, THING, BEAM, BITS, DROPS };
 static u8 *orders; static u32 ordersRoom, viewRoom; static int ready;
 
@@ -51,11 +52,11 @@ static void draw(const u32 *o) { // program, corners, first, count, copies, side
     case WATER: drawWater(u, tex); break;
     case PLANT: drawPlants(v, first, count, inst, copies, u, tex); break;
     case CARD: drawCards(inst, copies, u, tex); break;
-    case REAL: if (v) { WHO = (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; shaded(u[103]); drawReal(v, first, count, u, tex, side); shaded(-1); WHO = 0; } break;
-    case CAR: if (v) { WHO = extra ? 0 : (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; shaded(u[288]); drawCar(v, first, count, u, tex, side, extra); shaded(-1); WHO = 0; } break;
+    case REAL: if (v) { WHO = (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; shaded(SU.on ? 1.f : u[103]); drawReal(v, first, count, u, tex, side); shaded(-1); WHO = 0; } break;
+    case CAR: if (v) { WHO = extra ? 0 : (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; shaded(SU.on ? 1.f : u[288]); drawCar(v, first, count, u, tex, side, extra); shaded(-1); WHO = 0; } break;
     case BLOT: drawBlot(u); break;
     case FLARE: drawFlare(u); break;
-    case BODY: if (v) { WHO = (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; shaded(u[427]); drawBody(v, first, count, u, tex); shaded(-1); WHO = 0; } break;
+    case BODY: if (v) { WHO = (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; shaded(sunOn(u[12], u[13], u[14] + 1.1f, u[427])); drawBody(v, first, count, u, tex); shaded(-1); WHO = 0; } break;
     case THING: if (v) drawThing(v, first, count, u, tex, side); break;
     case BEAM: drawBeam(u); break;
     case BITS: drawBits(inst, copies, u); break;
@@ -84,9 +85,13 @@ OUT void run(u32 bytes) {
     case OP_FILL: if (o[0] < 4096) texFill(o[0], o[1], o + 3); o += 3 + o[2]; break;
     case OP_MIPS: if (o[0] < 4096 && texs[o[0]]) texShrink(texs[o[0]]); o++; break;
     case OP_FREETEX: if (o[0] < 4096) texFree(o[0]); o++; break;
-    case OP_FRAME: readFrame((const float *)o); o += 176; break;
+    case OP_FRAME: readFrame((const float *)o); shadeEye(); o += 176; break;
     case OP_VIEW: view(o[0], o[1], o[2], o[3], o + 4); inSight = 0; o += 10; break;
     case OP_CRISP: sharpen = (int)o[0]; o++; break;
+    case OP_SHADE: TIMED(3, shadeDraw(o)); o += 7 + o[3] * 15 + o[4] * 4 + (o[5] + o[6]) * 7; break;
+    case OP_SUN: if (((const float *)o)[1] != SU.kx || ((const float *)o)[2] != SU.ky) wallsForget(); shadeSet(o); shadeEye(); o += 16; break;
+    case OP_WALLS: wallsSet(o); o += 5 + o[0] * 6; break;
+    case OP_KINDS: memcpy(SKB, o, 12); memcpy(SK, o + 3, sizeof SK); o += 3 + 384; break;
     case OP_DRAW: draw(o); o += 13 + o[12]; break;
     case OP_RESOLVE: TIMED(0, resolve(o[1] ? (const float *)(o + 5) : 0, o, o[2])); if (!o[2]) { TIMED(15, finish()); FB[ST * H + BOTH] = inSight ? inSight : (u32)(ST * H); } o += 5 + o[1]; break;
     case OP_SIDE: envFold(o[0]); o++; break;
@@ -105,7 +110,7 @@ OUT void wipe(void) {
 #ifdef __wasm__
   heapAt = 0;
 #endif
-  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; memset(&late, 0, sizeof late); grey = 0; greyRoom = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); nearUp = 0; nearRoom = 0; MB = 0; ZP = 0; zbRoom = zpRoom = 0; memset(&Before, 0, sizeof Before); memset(&Fine, 0, sizeof Fine); memset(own, 0, sizeof own); memset(rim, 0, sizeof rim); memset(rimRoom, 0, sizeof rimRoom); memset(looks, 0, sizeof looks); memset(moversN, 0, sizeof moversN); shown = edges = 0; shownRoom = edgesRoom = 0; cubicOk = specks = 0;
+  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; memset(&late, 0, sizeof late); grey = 0; greyRoom = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); nearUp = 0; nearRoom = 0; MB = 0; ZP = 0; zbRoom = zpRoom = 0; memset(&Before, 0, sizeof Before); memset(&Fine, 0, sizeof Fine); memset(own, 0, sizeof own); SU.on = 0; memset(&WL, 0, sizeof WL); memset(wallLit, 0, sizeof wallLit); wallMade = 0; for (int i = 0; i < 3; i++) { SM[i].h = 0; SM[i].x1 = SM[i].x0; } memset(rim, 0, sizeof rim); memset(rimRoom, 0, sizeof rimRoom); memset(looks, 0, sizeof looks); memset(moversN, 0, sizeof moversN); shown = edges = 0; shownRoom = edgesRoom = 0; cubicOk = specks = 0;
 }
 OUT u32 *depths(void) { return (u32 *)ZB; }
 #ifndef __wasm__
