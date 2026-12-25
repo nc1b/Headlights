@@ -5,7 +5,7 @@ import json, math, pathlib, random, sys
 import bpy
 import numpy as np
 from PIL import Image
-OUT = pathlib.Path(sys.argv[1]); LOOK = pathlib.Path(sys.argv[sys.argv.index('--look') + 1]) if '--look' in sys.argv else None; ONLY = next((a[5:].split(',') for a in sys.argv if a.startswith('only=')), None); W, H = 2048, 2816
+OUT = pathlib.Path(sys.argv[1]); LOOK = pathlib.Path(sys.argv[sys.argv.index('--look') + 1]) if '--look' in sys.argv else None; ONLY = next((a[5:].split(',') for a in sys.argv if a.startswith('only=')), None); W, H = 2048, 3840
 ARG = lambda k: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + '=')), None); KEEP = pathlib.Path(ARG('keep')) if ARG('keep') else None; FOLK = {q['name']: q for q in json.loads(pathlib.Path(ARG('folk')).read_text())} if ARG('folk') else {}
 
 class Leaves:
@@ -85,7 +85,8 @@ def person(name, k, n):
     if q['pose'] == 'lie': p = np.stack([p[:, 0], .87 - p[:, 2], p[:, 1] + .13], 1)
     a = math.pi - k / n * math.tau; p = np.stack([p[:, 0] * math.cos(a) + p[:, 1] * math.sin(a), -p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a), p[:, 2]], 1); L = Leaves(); L.v = p.tolist(); L.f = f.tolist(); L.corner = c[f].reshape(-1, 3); L.uv = np.stack([uv[:, 0], 1 - (q['cut'] + np.clip(uv[:, 1], .004, .996)) / 10], 1)[f].reshape(-1, 2); L.hair = (z[f] == 7).all(1); return L
 SIZE = {'folk': (8, 100, 208, .95, 1.95), 'walk': (8, 112, 208, 1.10, 1.95), 'sit': (6, 136, 140, 1.36, 1.40), 'lie': (4, 208, 84, 2.08, .84)} # sides, size of the picture, metres
-PLANTS = [('palm_tall', tall, 3, 240, 800, 1), ('palm_royal', royal, 3, 420, 736, 1), ('palm_coco', coco, 3, 500, 600, 1), ('palm_low', low, 2, 240, 164, 0), ('bush_a', bush, 2, 196, 124, 0), ('bush_b', lambda r: bush(r, (.62, .06, .22)), 2, 196, 124, 0), ('bush_c', lambda r: bush(r, (.75, .33, .04)), 2, 196, 124, 0), ('hedge', hedge, 2, 256, 116, 0), ('agave', spikes, 2, 160, 88, 0)] # name, how it is made, pictures, size of each; 1 = a tree, 2 = somebody
+GREEN = [('palm_tall', 4, 240, 800, 1), ('palm_royal', 4, 420, 736, 1), ('palm_coco', 4, 500, 600, 1), ('palm_low', 2, 256, 176, 0), ('bush_a', 2, 220, 140, 0), ('bush_b', 2, 220, 140, 0), ('bush_c', 2, 220, 140, 0), ('hedge', 2, 256, 116, 0), ('agave', 2, 176, 96, 0), ('bed_a', 2, 220, 80, 0), ('bed_b', 2, 220, 80, 0)] # name, pictures, size of each; 1 = a tree, 2 = somebody. green.py has made the shapes and taken the pictures: they lie in keep=
+PLANTS = [(n, None, *q) for n, *q in GREEN]
 PLANTS += [(k, None, *SIZE[k.split('_')[0]][:3], 2) for k in sorted(FOLK, key=lambda k: (-SIZE[k.split('_')[0]][2], k))]
 
 def shoot(L, wide, high, w, h):

@@ -1,11 +1,11 @@
-"""All kinds of ground -> assets/ground.bin (an album as tools/facades/pack.py writes it): one WebP of 2048 x 1024 for each, on the left its colours, on the right how high each point lies.      python3 -I tools/convert/ground.py <rallybench/public/assets> <folder with scans: ph/, acg/> <folder with older downloads> assets
+"""All kinds of ground -> assets/ground.bin (an album as tools/facades/pack.py writes it): one WebP of 2048 x 1024 for each, on the left its colours, on the right how high each point lies.      python3 -I tools/convert/ground.py <rallybench/public/assets> <folder with scans: ph/, acg/> <folder with older downloads> <folder of tools/coast/leaves.py> assets
 rb: from RallyBench (CC BY 4.0); ph: scans of polyhaven.com (CC0); made: put together here from such scans. The game takes only those that a land needs (src/world/lands.js)."""
 import io, json, pathlib, struct, sys
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFilter
-RB, LIB, OLD, OUT = map(pathlib.Path, sys.argv[1:5]); N = 1024
-LAYERS = [('litter', 'rb:0'), ('moss', 'rb:1'), ('turf', 'rb:2'), ('mud', 'rb:3'), ('gravel', 'rb:4'), ('needles', 'rb:5'), ('tarmac', 'agg'), ('snow', 'ph:snow_02'), ('sand', 'ph:red_sand'), ('cracked', 'ph:cracked_red_ground'), ('burnt', 'ph:burned_ground_01'), ('rock', 'ph:rock_face_03'), ('paving', 'ph:concrete_pavement_02'), ('soil', 'ph:farm_soil'), ('drygrass', 'ph:withered_grass'), ('barkSpruce', 'bark:0'), ('barkBirch', 'bark:1'), ('barkRock', 'bark:5'), ('barkWood', 'bark:7'), ('stones', 'ph:red_laterite_soil_stones'), ('beach', 'made:beach'), ('slabs', 'made:slabs')]
+RB, LIB, OLD, LEAF, OUT = map(pathlib.Path, sys.argv[1:6]); N = 1024
+LAYERS = [('litter', 'rb:0'), ('moss', 'rb:1'), ('turf', 'rb:2'), ('mud', 'rb:3'), ('gravel', 'rb:4'), ('needles', 'rb:5'), ('tarmac', 'agg'), ('snow', 'ph:snow_02'), ('sand', 'ph:red_sand'), ('cracked', 'ph:cracked_red_ground'), ('burnt', 'ph:burned_ground_01'), ('rock', 'ph:rock_face_03'), ('paving', 'ph:concrete_pavement_02'), ('soil', 'ph:farm_soil'), ('drygrass', 'ph:withered_grass'), ('barkSpruce', 'bark:0'), ('barkBirch', 'bark:1'), ('barkRock', 'bark:5'), ('barkWood', 'bark:7'), ('stones', 'ph:red_laterite_soil_stones'), ('beach', 'made:beach'), ('slabs', 'made:slabs'), *((n, 'leaf:' + n) for n in ('palmbark', 'palmring', 'fronds', 'fans', 'twigs', 'blooms'))]
 def scan(name):
     d = LIB / 'ph' / name
     if d.exists(): c, h = d / 'diff.jpg', next(iter([*d.glob('disp.*')]), None)
@@ -39,6 +39,7 @@ def slabs():
     l = (g * joint * gum * stain * crack)[..., None] * tone * np.array([.335, .315, .285]) * r.normal(1, .02, (N, N, 1)); return l.clip(0, 1) ** (1 / 2.2) * 255, joint * 200 + (g - 1) * 40 - c * 90
 def layer(spec):
     kind, _, name = spec.partition(':')
+    if kind == 'leaf': im = np.asarray(Image.open(LEAF / f'{name}.png')); return np.concatenate([im[:, :, :3], np.repeat(im[:, :, 3:] if name[:4] != 'palm' else (40 + norm(im[:, :, 3].astype(np.float32)) * .84)[..., None].astype(np.uint8), 3, 2)], 1) # clear where there is no leaf
     if kind == 'made': c, h = globals()[name]()
     elif kind == 'ph': c, h = scan(name)
     elif kind == 'rb': im = np.asarray(Image.open(RB / 'stage/tex/tile_c.avif').crop((0, int(name) * 1024, 1024, int(name) * 1024 + 1024))).astype(np.float32); c, h = im[:, :, :3], im[:, :, 3]
@@ -51,4 +52,4 @@ if __name__ == '__main__':
     at, files = 0, []
     for n, _, b in done: files.append([n, at, len(b)]); at += len(b)
     means = {n: [round(float(((a[:, :N, k] / 255.) ** 2.2).mean()), 4) for k in range(3)] for n, a, _ in done}; head = json.dumps(dict(meta=dict(means=means), files=files), separators=(',', ':')).encode(); (OUT / 'ground.bin').write_bytes(b'HPP1' + struct.pack('<I', len(head)) + head + b''.join(b for _, _, b in done)); print('ground.bin', (OUT / 'ground.bin').stat().st_size // 1024, 'kB;', ', '.join(f'{n} {len(b) // 1024}' for n, _, b in done))
-    if len(sys.argv) > 5: s = Image.new('RGB', (1792, 1024)); [s.paste(Image.fromarray(a[:, :N]).resize((256, 256), Image.LANCZOS), (i % 7 * 256, i // 7 * 256)) for i, (_, a, _) in enumerate(done)]; s.save(sys.argv[5], quality=88); Image.fromarray(np.concatenate([done[-1][1][:, :N], done[-2][1][:, :N]], 1)).save(sys.argv[5].replace('.jpg', '2.jpg'), quality=88)
+    if len(sys.argv) > 6: s = Image.new('RGB', (1792, 1024)); [s.paste(Image.fromarray(a[:, :N]).resize((256, 256), Image.LANCZOS), (i % 7 * 256, i // 7 * 256)) for i, (_, a, _) in enumerate(done)]; s.save(sys.argv[6], quality=88)
