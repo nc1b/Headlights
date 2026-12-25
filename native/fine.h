@@ -11,6 +11,7 @@ INL h8 lowB(b16 a) { return (h8)wasm_u16x8_extend_low_u8x16((v128_t)a); }
 INL h8 highB(b16 a) { return (h8)wasm_u16x8_extend_high_u8x16((v128_t)a); }
 INL b16 packB(h8 a, h8 b) { return (b16)wasm_u8x16_narrow_i16x8((v128_t)a, (v128_t)b); }
 INL h8 partB(h8 a, h8 b) { return (h8)wasm_i16x8_q15mulr_sat((v128_t)a, (v128_t)b); }
+INL int bitsB(b16 a) { return wasm_i8x16_bitmask((v128_t)(a != 0)); }
 #elif defined(__SSE4_1__) /* the test program */
 #include <smmintrin.h>
 INL b16 loB(b16 a, b16 b) { return (b16)_mm_min_epu8((__m128i)a, (__m128i)b); }
@@ -22,6 +23,7 @@ INL h8 lowB(b16 a) { return (h8)_mm_cvtepu8_epi16((__m128i)a); }
 INL h8 highB(b16 a) { return (h8)_mm_unpackhi_epi8((__m128i)a, _mm_setzero_si128()); }
 INL b16 packB(h8 a, h8 b) { return (b16)_mm_packus_epi16((__m128i)a, (__m128i)b); }
 INL h8 partB(h8 a, h8 b) { return (h8)_mm_mulhrs_epi16((__m128i)a, (__m128i)b); }
+INL int bitsB(b16 a) { return _mm_movemask_epi8((__m128i)(a != 0)); }
 #else
 INL b16 loB(b16 a, b16 b) { b16 m = (b16)(a < b); return (a & m) | (b & ~m); }
 INL b16 hiB(b16 a, b16 b) { b16 m = (b16)(a > b); return (a & m) | (b & ~m); }
@@ -32,6 +34,7 @@ INL h8 lowB(b16 a) { h8 o; for (int i = 0; i < 8; i++) o[i] = a[i]; return o; }
 INL h8 highB(b16 a) { h8 o; for (int i = 0; i < 8; i++) o[i] = a[i + 8]; return o; }
 INL b16 packB(h8 a, h8 b) { b16 o; for (int i = 0; i < 8; i++) { o[i] = a[i] < 0 ? 0 : a[i] > 255 ? 255 : a[i]; o[i + 8] = b[i] < 0 ? 0 : b[i] > 255 ? 255 : b[i]; } return o; }
 INL h8 partB(h8 a, h8 b) { h8 o; for (int i = 0; i < 8; i++) o[i] = (s16)((a[i] * b[i] + 0x4000) >> 15); return o; }
+INL int bitsB(b16 a) { int o = 0; for (int i = 0; i < 16; i++) o |= (a[i] != 0) << i; return o; }
 #endif
 INL b16 ldb(const u32 *p) { return (b16)ldi(p); }
 
@@ -163,12 +166,12 @@ static u32 straight(int x, int y) {
   const int near = p < q ? p : q, end = p < q ? e0 : e1; int k = 0; if ((M * 2 - mid < 0) != (end < 0)) k = 64 - 128 * near / (p + q); if (k <= 0) return FB[y * ST + x];
   const u32 A = FB[y * ST + x], B = FB[y * ST + x + to]; const u32 rb = ((A & 0xff00ff) * (128 - k) + (B & 0xff00ff) * k) >> 7 & 0xff00ff, gg = ((A >> 8 & 255) * (128 - k) + (B >> 8 & 255) * k) >> 7; return (A & 0xff000000) | rb | gg << 8;
 }
-static const u32 *straightRow(int j) {
-  static u32 o[WIDEST]; const u32 *c = FB + j * ST; if (!houses || j < 1 || j > H - 2) return c; memcpy(o, c, ST * 4); if (!greyOk) greyMake(); const u8 *g = grey + j * ST; const b16 least = (b16)I(0x20202020); for (int x = 1; x + 1 < ST; x += 16) { const b16 m = (b16)ldi(g + x), n = (b16)ldi(g + x - ST), s = (b16)ldi(g + x + ST), w = (b16)ldi(g + x - 1), e = (b16)ldi(g + x + 1), hi = hiB(hiB(hiB(n, s), hiB(w, e)), m), lo = loB(loB(loB(n, s), loB(w, e)), m), over = lessB(lessB(hi, lo), hiB(least, (b16)(((u4)hi >> 3) & 0x1f1f1f1f))); if (!any((i4)over)) continue; for (int k = 0; k < 16 && x + k + 1 < ST; k++) if (over[k]) o[x + k] = straight(x + k, j); } return o;
+static const u32 *straightRow(int j, int old) {
+  static u32 o[WIDEST]; const u32 *c = FB + j * ST; if (!houses || j < 1 || j > H - 2) return c; memcpy(o, c, ST * 4); if (!greyOk) greyMake(); const u8 *g = grey + j * ST; const b16 least = (b16)I(0x28282828); for (int x = 1; x + 1 < ST; x += 16) { const b16 m = (b16)ldi(g + x), n = (b16)ldi(g + x - ST), s = (b16)ldi(g + x + ST), w = (b16)ldi(g + x - 1), e = (b16)ldi(g + x + 1), hi = hiB(hiB(hiB(n, s), hiB(w, e)), m), lo = loB(loB(loB(n, s), loB(w, e)), m), over = lessB(lessB(hi, lo), hiB(least, (b16)(((u4)hi >> 3) & 0x1f1f1f1f))); for (u32 b = bitsB(over); b; b &= b - 1) { const int k = x + __builtin_ctz(b); if (k + 1 < ST && !(old && rowN[k] >= 3.4f) /* more is remembered there: it needs no help */) o[k] = straight(k, j); } } return o;
 }
 /** Line j of the coarse picture, blended to the width of the fine one. */
-static const u32 *softRow(int j, int OS) {
-  const int k = j % 3; u32 *o = eS[k]; if (eSof[k] == j) return o; eSof[k] = j; const u32 *c = straightRow(j); for (int x = 0; x < OS; x += 4) { const int *i = fineAt + x; const f4 du = ld(fineD + x); const i4 a = ldi(i), b = ldi(fineBy + x), f = ri(abs4(du) * 128.f); const b16 A = (b16)(i4){ (int)c[a[0]], (int)c[a[1]], (int)c[a[2]], (int)c[a[3]] }, B = (b16)(i4){ (int)c[b[0]], (int)c[b[1]], (int)c[b[2]], (int)c[b[3]] }; const h8 F = (h8)f, f0 = __builtin_shufflevector(F, F, 0, 0, 0, 0, 2, 2, 2, 2), f1 = __builtin_shufflevector(F, F, 4, 4, 4, 4, 6, 6, 6, 6), a0 = lowB(A), a1 = highB(A); sti(o + x, (i4)packB(a0 + (((lowB(B) - a0) * f0) >> 7), a1 + (((highB(B) - a1) * f1) >> 7))); } return o;
+static const u32 *softRow(int j, int OS, int old) {
+  const int k = j % 3; u32 *o = eS[k]; if (eSof[k] == j) return o; eSof[k] = j; const u32 *c = straightRow(j, old); for (int x = 0; x < OS; x += 4) { const int *i = fineAt + x; const f4 du = ld(fineD + x); const i4 a = ldi(i), b = ldi(fineBy + x), f = ri(abs4(du) * 128.f); const b16 A = (b16)(i4){ (int)c[a[0]], (int)c[a[1]], (int)c[a[2]], (int)c[a[3]] }, B = (b16)(i4){ (int)c[b[0]], (int)c[b[1]], (int)c[b[2]], (int)c[b[3]] }; const h8 F = (h8)f, f0 = __builtin_shufflevector(F, F, 0, 0, 0, 0, 2, 2, 2, 2), f1 = __builtin_shufflevector(F, F, 4, 4, 4, 4, 6, 6, 6, 6), a0 = lowB(A), a1 = highB(A); sti(o + x, (i4)packB(a0 + (((lowB(B) - a0) * f0) >> 7), a1 + (((highB(B) - a1) * f1) >> 7))); } return o;
 }
 /** The coarse picture is done: on with it to the fine one. */
 OUT void fine(void) {
@@ -204,7 +207,7 @@ OUT void fine(void) {
     for (int ox = 0; ox < ow; ox += 4) {
       f4 w = vmax(ld(fineW + ox) * wy, S(.004f)); const f4 nn = ld(lineN + ox); b16 cc = ldb(eC + ox); const b16 h = ldb(lineH + ox);
       f4 more_ = w; if (any(nn < HARDN)) { const f4 t = sat4((HARDN - nn) * (1.f / (HARDN - SOFTN))); { 
-        if (!s0) { s0 = softRow(j, OS); s1 = softRow(imin(imax(j + (dv < 0 ? -1 : 1), 0), H - 1), OS); } const b16 A = ldb(s0 + ox), B = ldb(s1 + ox); const h8 a0 = lowB(A), a1 = highB(A), b0 = a0 + (((lowB(B) - a0) * vv) >> 7), b1 = a1 + (((highB(B) - a1) * vv) >> 7), F = (h8)ri(t * 127.f), f0 = __builtin_shufflevector(F, F, 0, 0, 0, 0, 2, 2, 2, 2), f1 = __builtin_shufflevector(F, F, 4, 4, 4, 4, 6, 6, 6, 6), c0 = lowB(cc), c1 = highB(cc); cc = packB(c0 + (((b0 - c0) * f0) >> 7), c1 + (((b1 - c1) * f1) >> 7)); more_ = w + (SOFTK - w) * t; w += (SOFTW - w) * t; } }
+        if (!s0) { s0 = softRow(j, OS, old); s1 = softRow(imin(imax(j + (dv < 0 ? -1 : 1), 0), H - 1), OS, old); } const b16 A = ldb(s0 + ox), B = ldb(s1 + ox); const h8 a0 = lowB(A), a1 = highB(A), b0 = a0 + (((lowB(B) - a0) * vv) >> 7), b1 = a1 + (((highB(B) - a1) * vv) >> 7), F = (h8)ri(t * 127.f), f0 = __builtin_shufflevector(F, F, 0, 0, 0, 0, 2, 2, 2, 2), f1 = __builtin_shufflevector(F, F, 4, 4, 4, 4, 6, 6, 6, 6), c0 = lowB(cc), c1 = highB(cc); cc = packB(c0 + (((b0 - c0) * f0) >> 7), c1 + (((b1 - c1) * f1) >> 7)); more_ = w + (SOFTK - w) * t; w += (SOFTW - w) * t; } }
       const f4 m = nn + w; const h8 a = (h8)ri(w / m * 127.f), a0 = __builtin_shufflevector(a, a, 0, 0, 0, 0, 2, 2, 2, 2), a1 = __builtin_shufflevector(a, a, 4, 4, 4, 4, 6, 6, 6, 6), h0 = lowB(h), h1 = highB(h); const s16 *g = noise + ((ox & 31) << 2);
       const h8 o0 = h0 + (((lowB(cc) - h0) * a0 + (h8)ldi(g)) >> 7), o1 = h1 + (((highB(cc) - h1) * a1 + (h8)ldi(g + 8)) >> 7); sti(out + ox, ((i4)packB(o0, o1) & 0xffffff) | (ri(vmin(nn + more_, S(MOSTN)) * kept) << 24));
     }

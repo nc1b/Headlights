@@ -10,7 +10,7 @@ A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt 
 
 1. Open [`headlights.html`](headlights.html) here on GitHub and press the download arrow (*Download raw file*, top right).
 2. Double-click the file. It needs an up-to-date browser, but no graphics card. It is tested in Chrome's engine (Chrome, Edge, Chromebooks) and in Firefox; Safari should work too.
-3. That's all. The file is the whole game (23 MB) and starts without internet. It wants about 1 GB of memory while it runs.
+3. That's all. The file is the whole game (26 MB) and starts without internet. It wants about 1.4 GB of memory while it runs.
 
 Give the same file to your friends. Everybody needs the same version.
 
@@ -26,7 +26,7 @@ One of you chooses **Play with friends → Make a room** and gets six digits. Th
 
 If a driver leaves, the computer takes the wheel. Whoever comes late gets a free seat.
 
-![In the back of the rally car at night: two hands with a pistol, its torch on the Stag that runs after the car](docs/gunner.jpg)
+![From the back seat of the rally car: two hands with a pistol, and behind the rear window Long Legs, a spider as tall as the houses, in the evening street](docs/gunner.jpg)
 
 Computers need the internet for a moment to find each other. Then they talk directly, nothing goes through a server of ours, because there is none.
 
@@ -93,8 +93,10 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 * **13 cars**: paint, finish, patterns, numbers, rims, lamps, horns, a duck for the roof, and tuning. The VARG R4 of RallyBench too: other colours, other stripes, your number on the door.
 * **You**: body, face, hair, hats, clothes, height. Among them the helmet and the race suit of RallyBench's driver, in your colours.
 * **The world**: the leader of a room turns land, weather, roads, monsters, gravity, grip, fog and the text on the signs, for everybody.
-* **Every land looks different to the horizon**: wooded hills, snow peaks, mesas, farms, open sea on one side and a skyline on the other, under clouds that were photographed, and a printed map with contour lines for each of its million worlds.
+* **Every land looks different to the horizon**: wooded hills, snow peaks and table mountains with their own ridges and shadows, farms, open sea on one side and a skyline on the other, under clouds that were photographed, and a printed map with contour lines for each of its million worlds.
 * **Say it in words**: type *snowy storm, giant spiders, low gravity* or *beach at sunset, rush hour*. Any other word is a world of its own: type your name.
+
+![The desert at dusk: a wet road between cactuses, table mountains in the last light](docs/desert.jpg)
 
 ![Thirteen cars on a sunny forest road](docs/cars.jpg)
 
@@ -110,7 +112,7 @@ Many schools switch 3D (WebGL) off in their browsers, and a browser without a gr
 
 ![Two moments, each drawn twice: a car on a forest road in the evening sun and in the rain](docs/both.jpg)
 
-Measured without any graphics card, in a window of 1366 × 768, by day, at night and with a monster beside the car: about 30 pictures a second, with four processor cores at 2.8 GHz and with only two. What changes is how sharp they are, because sharpness counts more than a few pictures: with four cores it draws the world 590 to 1300 points across and the middle, where you look, 980 to 1300; with two cores 480 to 560, and 780 to 930 in the middle. The cockpit, the map and all writing are always sharp. *Settings → Picture → If this computer can't keep up* turns that round: smoother, but coarser. The pictures on this page have every point.
+How can a processor do that? It draws only few points, but each picture in slightly different places, and adds the last few up into a finer one; what moves is carried along. Measured without any graphics card, in a window of 1366 × 768, in the forest, by day and at night, in the city by the sea: about 30 pictures a second, with four processor cores at 2.8 GHz and with only two. What changes is how sharp they are: with four cores it draws 560 to 1000 points across and shows 900 to 1250; with two cores 360 to 600, and 750 to 900. The cockpit, the map and all writing are always sharp. *Settings → Picture → If this computer can't keep up* turns that round: smoother, but coarser. The pictures on this page have every point.
 
 *Settings → This computer* says what draws on yours, *Settings → Picture* lets you choose. A browser that allows neither WebGL nor WebAssembly can't show the drive; reading the map for a friend works there too.
 
@@ -126,7 +128,7 @@ joins everything in `src/` and `assets/` into `headlights.html`. It needs nothin
 node test/all.mjs
 ```
 
-builds and tests: worlds, cars, rules, sound, directions, trees, glass, monsters, pistols, simulated beginners at the wheel, twenty people in one room, four of them in one car, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down (Node 22, [Playwright](https://playwright.dev) with Chromium). About four minutes, and 8 GB of memory: some of the tests open several copies of the game at once.
+builds and tests: worlds, the city and its traffic, cars, rules, sound, directions, trees, glass, monsters, pistols, simulated beginners at the wheel, twenty people in one room, four of them in one car, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down (Node 22, [Playwright](https://playwright.dev) with Chromium). Three to four minutes, and 8 GB of memory: some of the tests open several copies of the game at once.
 
 | | |
 | --- | --- |
@@ -139,7 +141,7 @@ builds and tests: worlds, cars, rules, sound, directions, trees, glass, monsters
 | `src/net` | rooms (WebRTC, no library) |
 | `src/audio` | engines, tyres, wind, weather and music, computed; crashes, monsters and pistols, recorded |
 | `src/ui` | menus, display, map |
-| `tools` | makes the cars, monsters, people, the pistol and the hands (Blender), and makes RallyBench's car, cockpit, plants, road and sounds small enough |
+| `tools` | makes the cars, monsters, people, the pistol and the hands (Blender), the walls, palms and bathers of the city, the skies, and makes RallyBench's car, cockpit, plants, road and sounds small enough |
 
 `index.html` and `sw.js` are for a copy on a web server, for example GitHub Pages: after the first visit it starts without internet too.
 

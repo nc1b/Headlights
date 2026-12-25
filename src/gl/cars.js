@@ -88,7 +88,7 @@ export class CarView {
   }
   /** The real one: body, inside and wheels. Its windows are drawn by the others' program. */
   realBody(c, F) {
-    const g = this.gfx, gl = g.gl, R = this.real, m = this.place(c, F), L = c.skin.look, fin = FINISHES[L.finish] ?? FINISHES.Gloss, own = !this.rims[L.rim]; const at = R.begin(c, fin, css(L.lampColour ?? '#ffe9c4')); if (c.wreck?.dents.length) this.dents(at, c.wreck); g.state(1, '', true); R.draw(['near', 'mid', 'far'][c.lod], m, c); if (!c.clip) { if (c.liner) { g.state(-1, '', true); R.draw('near', m, c, false, true); R.draw('far', m, c, false, true); /* the coarse one closes the pinholes of the fine one */ } else { g.state(0, '', true); R.draw(c.lod ? 'insideFar' : 'inside', m, c); } }
+    const g = this.gfx, gl = g.gl, R = this.real, m = this.place(c, F), L = c.skin.look, fin = FINISHES[L.finish] ?? FINISHES.Gloss, own = !this.rims[L.rim]; const at = R.begin(c, fin, css(L.lampColour ?? '#ffe9c4')); if (c.wreck?.dents.length) this.dents(at, c.wreck); g.state(1, '', true); R.draw(['near', 'mid', 'far'][c.lod], m, c); if (!c.clip) { if (c.liner) { g.state(-1, '', true); R.draw('near', m, c, false, 1); R.draw('far', m, c, false, 1); /* the coarse one closes the pinholes of the fine one */ } else { g.state(0, '', true); R.draw(c.lod ? 'insideFar' : 'inside', m, c); } }
     if (own && !c.clip) this.realWheels(c, m); return !own;
   }
   realWheels(c, m) { for (let i = 0; i < 4; i++) { const w = this.wheel(c, i, m); this.gfx.state(i & 1 ? 1 : -1, '', true); this.real.draw(c.lod ? 'wheelFar' : 'wheel', this.w, c, w.r / .325); } }
