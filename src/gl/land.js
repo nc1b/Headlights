@@ -11,7 +11,7 @@ const COMMON_FS = LIGHT + `
 #endif
 uniform sampler2D uNoise; uniform sampler2DArray uGroundTex; uniform float uOpen; uniform float uGlow;
 in vec3 vP; in vec3 vN; in vec2 vXY; in vec4 vFog; out vec4 o;
-vec3 bump(vec3 N, float h, float k) { vec3 px = dFdx(vP), py = dFdy(vP), a = cross(py, N), b = cross(N, px); float det = dot(px, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * N - k * g); }
+vec3 bump(vec3 N, float h, float k) { vec3 px = dFdx(vP), py = dFdy(vP), a = cross(py, N), b = cross(N, px); float det = dot(px, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); float l = length(g) * k, most = abs(det) * .5; if (l > most) k *= most / l; /* no grain of sand is so steep that it turns black */ return normalize(abs(det) * N - k * g); }
 float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 float gSun = 1.; // share of the sun that arrives here (world/shade.js): how long the normal is says it
 // light on the ground: rough = how dull, spec = how much of a mirror it is
@@ -40,7 +40,7 @@ void main() {
 #endif
   c /= max(all, 1e-4); h /= max(all, 1e-4); c *= .72 + .56 * n1.r * (.6 + .8 * n2.g); if (uFar.a > 0. && dist > uFarAt.x) c = mix(c, uFar.rgb * (.74 + .52 * n2.a), sat((1. - vW.z) * (1. - vW.w)) * smoothstep(.26, .56, n2.r * .7 + n2.b * .3) * uFar.a * smoothstep(uFarAt.x, uFarAt.y, dist)); vec3 N = normalize(vN); gSun = sat(length(vN) * 2. - 1.);
 #ifdef BUMP
-  if (dist < 32.) N = bump(N, h * .05, 1. - dist / 32.);
+  if (dist < 32.) N = bump(N, h * .05, (1. - dist / 32.) * min(1., .0045 / max(length(dx), length(dy)))); // where a pixel covers more than a grain, the next one knows nothing of this one: no slope can be read from the two
 #endif
   float wet = uEarth.w * .55; c *= 1. - wet * .45; vec3 col = lit(c, N, vOpen, mix(.85, .5, wet), .5 * wet, .5);
   if (uEmber > 0.) { float e = smoothstep(.70, .86, n2.b) * smoothstep(.45, .7, n1.g) * (1. - h); col += vec3(1.6, .32, .04) * e * uEmber * (.6 + .4 * sin(uEye.w * 1.7 + n2.r * 30.)); } if (uGlow > 0.) col += vec3(.02, .22, .30) * smoothstep(.62, .8, n2.b) * smoothstep(.4, .65, n1.b) * uGlow * h;

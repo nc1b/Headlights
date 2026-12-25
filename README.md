@@ -64,7 +64,7 @@ All of it is invented and made for this game, or public domain. There is nothing
 
 ### On foot
 
-![On the pavement of the beach road, beside the car: umbrellas, a café, parked cars, palms](docs/foot.jpg)
+![On foot along the beach road: parked cars on the left, shop windows and plants on the right, palms ahead](docs/foot.jpg)
 
 **F** stops the car and lets you out; passengers can get out whenever it stands. Then you walk (**WASD** or arrow keys, the mouse looks around), run (**Shift**), jump (**Space**), switch on a torch (**L**) or see it all with your own eyes (**C**). **F** beside your car gets you in again. In the city you can take any other car that is parked there, except in a race. **R** takes you straight back into your own.
 
@@ -108,7 +108,7 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 
 ![The desert at noon: a road between quiver trees, boulders and telegraph poles, table mountains on the horizon](docs/desert.jpg)
 
-![Thirteen cars on a sunny forest road](docs/cars.jpg)
+![Thirteen cars on a desert road, from a school bus to a buggy](docs/cars.jpg)
 
 ![Four people beside a rally car: a driver with helmet, someone in a field jacket, someone in dungarees with a cowboy hat, a skeleton with a pumpkin for a head](docs/people.jpg)
 
@@ -120,7 +120,7 @@ It measures what your computer can do and picks one of four levels of detail. If
 
 Many schools switch 3D (WebGL) off in their browsers, and a browser without a graphics card has none either. Then the game draws with the processor alone. For that it has a drawing engine of its own (`native/`), which works in several threads and shows the same worlds, cars and monsters. It also takes over when a graphics card is hopelessly slow or its driver fails. Left WebGL, right the processor alone:
 
-![Two moments, each drawn twice: a car on a forest road in the evening sun and in the rain](docs/both.jpg)
+![Two places, each drawn twice: a wet street of the coast city at sunset, and a road through the autumn forest by day](docs/both.jpg)
 
 How can a processor do that? It draws only few points, but each picture in slightly different places, and adds the last few up into a finer one; what moves is carried along. Measured without any graphics card, in a window of 1366 × 768, in the forest, by day and at night, in the city by the sea: about 30 pictures a second, with four processor cores at 2.8 GHz and with only two. What changes is how sharp they are: with four cores it draws 560 to 1000 points across and shows 900 to 1250; with two cores 360 to 600, and 750 to 900. The cockpit, the map and all writing are always sharp. *Settings → Picture → If this computer can't keep up* turns that round: smoother, but coarser. The pictures on this page have every point.
 
