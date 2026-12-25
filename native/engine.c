@@ -44,7 +44,7 @@ static void hide(void) {
 /** Something stands in the shade: only this share of the sun reaches it (src/world/shade.js). -1: back in the open. */
 static void shaded(float k) { static float all[3]; if (k < 0) { memcpy(F.sunCol, all, 12); return; } memcpy(all, F.sunCol, 12); for (int i = 0; i < 3; i++) F.sunCol[i] *= k; }
 static void draw(const u32 *o) { // program, corners, first, count, copies, side + 1, edges only?, first copy, four pictures, numbers
-  u32 prog = o[0], first = o[2], count = o[3], copies = o[4], from = o[7]; int side = (int)o[5] - 1, extra = o[6]; const u32 *tex = o + 8; const float *u = (const float *)(o + 13); Vao *v = o[1] < MOSTID ? vaos[o[1]] : 0; const u8 *inst = 0; u32 stride = prog == BITS ? 32 : 16;
+  u32 prog = o[0], first = o[2], count = o[3], copies = o[4], from = o[7]; int side = (int)o[5] - 1, extra = o[6]; const u32 *tex = o + 8; const float *u = (const float *)(o + 13); Vao *v = o[1] < MOSTID ? vaos[o[1]] : 0; const u8 *inst = 0; u32 stride = prog == BITS ? 36 : 16;
   if (prog == PLANT || prog == CARD || prog == BITS) { if (!v) return; int b = v->a[prog == BITS ? 1 : 5].buf; if (b < 0 || b >= MOSTID || !bufs[b].p) return; if ((from + copies) * stride > bufs[b].n) return; inst = bufs[b].p + from * stride; }
   switch (prog) {
     case GROUND: if (v) drawGround(v, first, count, u, tex); break;
@@ -59,7 +59,7 @@ static void draw(const u32 *o) { // program, corners, first, count, copies, side
     case BODY: if (v) { WHO = (u32)moved((o[1] * 31 + prog) * 1000003u + first, u) << 24; shaded(sunOn(u[12], u[13], u[14] + 1.1f, u[427])); drawBody(v, first, count, u, tex); shaded(-1); WHO = 0; } break;
     case THING: if (v) drawThing(v, first, count, u, tex, side); break;
     case BEAM: drawBeam(u); break;
-    case BITS: drawBits(inst, copies, u); break;
+    case BITS: drawBits(inst, copies, u, tex); break;
     case DROPS: drawDrops(count / 6, u); break;
   }
 }

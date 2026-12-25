@@ -5,9 +5,9 @@ import { restOf } from '../core/film.js';
 const OP = { BUFFER: 1, FREEBUF: 2, VAO: 3, FREEVAO: 4, TEX: 5, FILL: 6, MIPS: 7, CARDS: 8, FREETEX: 9, FRAME: 10, VIEW: 11, DRAW: 12, RESOLVE: 13, SIDE: 14, PART: 15, FILLPART: 16, FORGET: 17, MASK: 18, HIDE: 19, FILM: 20, WHOLE: 21, CRISP: 22, SHADE: 23, SUN: 24, KINDS: 25, WALLS: 26 }, PIECE = 1 << 20; // as in native/engine.c
 /** Programs: number, where each value lies, how many there are, which pictures, when it is drawn. */
 const P = {
-  ground: [1, { uTile: 0, uCorner: 4, uLayer: 6, uMetres: 10, uTint: 14, uEmber: 26, uOpen: 27, uGlow: 28 }, 29, ['uNoise', 'uGroundTex'], 4],
+  ground: [1, { uTile: 0, uCorner: 4, uLayer: 6, uMetres: 10, uTint: 14, uEmber: 26, uOpen: 27, uGlow: 28, uFar: 29, uFarAt: 33 }, 35, ['uNoise', 'uGroundTex'], 4],
   road: [2, { uAt: 0, uRoad: 3, uRoad2: 7, uRoadTint: 11, uOpen: 14, uGlow: 15 }, 16, ['uNoise', 'uGroundTex', 'uTex'], 1],
-  water: [3, { uAt: 0, uShore: 4 }, 8, ['uNoise'], 3],
+  water: [3, { uAt: 0, uShore: 4, uWake: 8 }, 16, ['uNoise'], 3],
   plant: [4, { uLo: 0, uSize: 3, uLeaf: 6, uStem: 15, uKind: 19 }, 23, ['uGroundTex'], 2],
   'plant card': [6, { uTable: 0, uKind: 384, uFall: 388 }, 392, [], 2],
   car: [7, { uModel: 0, uSize: 16, uMat: 20, uMatB: 100, uSheet: 180, uFinish: 200, uTyre: 204, uBand: 208, uCare: 211, uClip: 215, uPane: 216, uStar: 220, uDentP: 224, uDentN: 256, uShade: 288 }, 289, ['uDecal', 'uNoise'], 0],
@@ -15,7 +15,7 @@ const P = {
   'car patch': [8, { uModel: 0, uSize: 16 }, 20, [], 6], flare: [9, { uAt: 0, uTint: 4 }, 8, [], 6],
   body: [10, { uModel: 0, uSize: 16, uBone: 20, uZone: 344, uWho: 408, uFace: 412, uStyle: 416, uTrim: 420, uEyeAt: 423, uShade: 427 }, 428, ['uTex', 'uTex2', 'uNoise'], 0],
   thing: [11, { uAt: 0, uTurn: 3, uOwn: 19, uDark: 20, uPulse: 21 }, 22, ['uSigns', 'uNoise', 'uWalls'], 0],
-  beam: [12, { uAt: 0, uTint: 4 }, 8, [], 6], bits: [13, { uRight: 0, uUp: 3 }, 6, [], 6], drops: [14, { uFall: 0, uMove: 4 }, 7, [], 6], sky: [0, { uRays: 0, uHeaven: 9, uBolt: 13, uZenith: 17, uRim: 20, uPano: 23, uPhoto: 26 }, 28, ['uNoise'], 5],
+  beam: [12, { uAt: 0, uTint: 4 }, 8, [], 6], bits: [13, { uRight: 0, uUp: 3 }, 6, ['uPuff'], 6], drops: [14, { uFall: 0, uMove: 4 }, 7, [], 6], sky: [0, { uRays: 0, uHeaven: 9, uBolt: 13, uZenith: 17, uRim: 20, uPano: 23, uPhoto: 26 }, 28, ['uNoise'], 5],
 };
 const KIND = { 0: 4, 1: 2, 2: 2, 3: 2, 4: 1, 5: 1 };
 

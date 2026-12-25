@@ -34,7 +34,7 @@ export class Sky {
   constructor(gfx, pictures) { const gl = gfx.gl; this.gfx = gfx; this.pictures = pictures; this.none = gl.createVertexArray(); const n = this.max = 2600, s = new Float32Array(n * 16), ix = new Uint32Array(n * 6); let r = 1; const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647; for (let i = 0; i < n; i++) { const v = [rnd(), rnd(), rnd(), i / n]; for (let c = 0; c < 4; c++) s.set(v, i * 16 + c * 4); ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6); } this.drops = gfx.array([[0, 4, gl.FLOAT, false, 0, 0, gfx.buffer(s)]], gfx.buffer(ix, true)); }
   compile(defs) { this.pSky = this.gfx.program('sky', SKY_VS, SKY_FS, defs); this.pDrop = this.gfx.program('drops', DROP_VS, DROP_FS, defs); }
   /** Another world: another horizon. */
-  open(world, land, sky) { const g = this.gfx, p = panorama(world, land, sky); this.gain = p.gain; this.far ??= g.texture(PANO.w, PANO.h, {}); g.fill(this.far, p.rgba, PANO.w, PANO.h); if (!g.own) { const gl = g.gl; this.round('uPano', this.far); } this.photograph(sky.photo); }
+  open(world, land, sky, tone) { const g = this.gfx, p = panorama(world, land, sky, tone); this.gain = p.gain; this.far ??= g.texture(PANO.w, PANO.h, {}); g.fill(this.far, p.rgba, PANO.w, PANO.h); if (!g.own) { const gl = g.gl; this.round('uPano', this.far); } this.photograph(sky.photo); }
   /** Goes on around the whole circle, but not over the top. */
   round(unit, t) { const g = this.gfx, gl = g.gl; g.bind(unit, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
   /** A photographed sky comes a moment later than the world; until then there is the painted one. */

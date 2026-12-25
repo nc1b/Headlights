@@ -89,7 +89,7 @@ MAKE = {'palm_tall': (tall, 4, 240, 800, 1, 'trunk'), 'palm_royal': (royal, 4, 4
 
 ALPHA = {}
 def clear(lay, uv): # is there a leaf in the picture?
-    if lay not in ALPHA: a = np.asarray(Image.open(LEAF / f'{FILES[lay]}.png'))[..., 3]; ALPHA[lay] = a > 110 if lay > 5 else np.ones_like(a, bool)
+    if lay not in ALPHA: a = np.asarray(Image.open(LEAF / f'{FILES[lay]}.png'))[..., 3]; ALPHA[lay] = a > 110 if 5 < lay < 10 else np.ones_like(a, bool)
     a = ALPHA[lay]; h, w = a.shape; return not a[min(h - 1, int((1 - uv[1] % 1) * h)), min(w - 1, int((uv[0] % 1) * w))]
 def shade(S, rays=36): # how much sky every corner sees through the leaves of its own plant
     P = np.array(S.p); N = np.array(S.n); tree = BVHTree.FromPolygons([tuple(p) for p in S.p], S.f); k = np.arange(rays) + .5; ph = np.arccos(1 - .98 * k / rays); th = math.pi * (1 + 5 ** .5) * k; D = np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1); out = np.zeros(len(P)); T = np.array(S.f)
@@ -113,8 +113,8 @@ def pictures(S, wide, high, w, h, name):
     me = bpy.data.meshes.new('p'); me.from_pydata(S.p, [], S.f); ix = np.array(S.f).ravel(); me.uv_layers.new(name='u').data.foreach_set('uv', np.array(S.uv, np.float32)[ix].ravel()); c = me.color_attributes.new('c', 'FLOAT_COLOR', 'CORNER'); c.data.foreach_set('color', np.c_[np.array(S.c, np.float32)[ix], np.ones(len(ix), np.float32)].ravel()); used = sorted(set(S.lay)); lay = np.array(S.lay); ends = []
     for q in used:
         m = bpy.data.materials.new(FILES[q]); m.use_nodes = True; t = m.node_tree; L, A = t.links.new, t.nodes.new; im = A('ShaderNodeTexImage'); im.image = bpy.data.images.load(str(LEAF / f'{FILES[q]}.png')); im.image.alpha_mode = 'CHANNEL_PACKED'; tint = A('ShaderNodeVertexColor'); tint.layer_name = 'c'; mx = A('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1; L(im.outputs[0], mx.inputs[6]); L(tint.outputs[0], mx.inputs[7]); end = t.nodes['Material Output'].inputs['Surface']
-        if q > 5: cut = A('ShaderNodeMath'); cut.operation = 'GREATER_THAN'; cut.inputs[1].default_value = .43; L(im.outputs[1], cut.inputs[0]); tr = A('ShaderNodeBsdfTransparent'); pick = A('ShaderNodeMixShader'); L(cut.outputs[0], pick.inputs[0]); L(tr.outputs[0], pick.inputs[1]); L(pick.outputs[0], end); end = pick.inputs[2]
-        me.materials.append(m); ends.append((t, end, mx, q > 5))
+        if 5 < q < 10: cut = A('ShaderNodeMath'); cut.operation = 'GREATER_THAN'; cut.inputs[1].default_value = .43; L(im.outputs[1], cut.inputs[0]); tr = A('ShaderNodeBsdfTransparent'); pick = A('ShaderNodeMixShader'); L(cut.outputs[0], pick.inputs[0]); L(tr.outputs[0], pick.inputs[1]); L(pick.outputs[0], end); end = pick.inputs[2]
+        me.materials.append(m); ends.append((t, end, mx, 5 < q < 10))
     me.polygons.foreach_set('material_index', np.array([used.index(lay[f[0]]) for f in S.f], np.int32)); me.normals_split_custom_set_from_vertices(np.array(S.n, np.float32)); me.update(); Q.collection.objects.link(bpy.data.objects.new('p', me)); k = bpy.data.cameras.new('c'); k.type = 'ORTHO'; o = bpy.data.objects.new('c', k); o.location = (0, -40, high / 2); o.rotation_euler = (math.pi / 2, 0, 0); Q.collection.objects.link(o); Q.camera = o; a = (wide / w) / (high / h); Q.render.pixel_aspect_x, Q.render.pixel_aspect_y = (a, 1) if a > 1 else (1, 1 / a); k.ortho_scale = max(wide, high)
     wd = bpy.data.worlds.new('w'); Q.world = wd; wd.use_nodes = True; bg = wd.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (1, 1, 1, 1); f = str(HOLD / '_green')
     def shot(): Q.render.filepath = f + '.exr'; bpy.ops.render.render(write_still=True); im = bpy.data.images.load(f + '.exr'); a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); pathlib.Path(f + '.exr').unlink(); return a.reshape(h, w, 4)[::-1].copy()
@@ -125,8 +125,23 @@ def pictures(S, wide, high, w, h, name):
     [n.links.remove(l) for l in list(n.links) if l.to_socket.name == 'Strength']; bg.inputs['Strength'].default_value = .12; s = bpy.data.lights.new('s', 'SUN'); s.energy = 3.0; s.angle = .2; so = bpy.data.objects.new('s', s); so.rotation_euler = (math.pi / 2 - .12, 0, .1); Q.collection.objects.link(so); front = shot()[..., :3].mean(2) / .8; return own, above, front
 def turned(S, a): c, s = math.cos(a), math.sin(a); q = Shape(0); q.__dict__.update(S.__dict__); q.p = [(x * c - y * s, x * s + y * c, z) for x, y, z in S.p]; q.n = [(x * c - y * s, x * s + y * c, z) for x, y, z in S.n]; return q
 def octa(n): n = n / (np.abs(n).sum(1)[:, None] + 1e-9); x, y = n[:, 0].copy(), n[:, 1].copy(); m = n[:, 2] < 0; x[m], y[m] = ((1 - np.abs(n[m, 1])) * np.where(n[m, 0] >= 0, 1, -1), (1 - np.abs(n[m, 0])) * np.where(n[m, 1] >= 0, 1, -1)); return np.stack([x, y], 1)
+def write(kinds, number):
+    """All shapes that lie in hold/shapes as one file. number: from the numbers of this tool to those of the game."""
+    vb, ib, plants, nv, ni = [], [], {}, 0, 0
+    for name, more in kinds.items():
+        z = np.load(HOLD / 'shapes' / f'{name}.npz'); lo = np.minimum(z['p0'].min(0), z['p1'].min(0)); size = np.maximum(z['p0'].max(0), z['p1'].max(0)) - lo + 1e-6; lods = []
+        for l in (0, 1):
+            p, n, uv, c, lay, F = (z[f'{k}{l}'] for k in ('p', 'n', 'uv', 'c', 'lay', 'f')); m = len(p); b = np.zeros((m, 20), np.uint8); b[:, 0:6] = np.round((p - lo) / size * 65535).astype('<u2').view(np.uint8).reshape(m, 6); b[:, 6:8] = np.round(np.clip(z[f'flex{l}'], 0, 1) * 65535).astype('<u2').view(np.uint8).reshape(m, 2); b[:, 8:10] = np.round(octa(n) * 127).astype(np.int8).view(np.uint8); b[:, 10] = np.round(np.clip(z[f'ao{l}'], 0, 1) * 255); b[:, 11] = np.round(z[f'thin{l}'] * 255); b[:, 12:15] = np.round(np.clip(c * .5, 0, 1) ** (1 / 2.2) * 255); b[:, 15] = number(lay)
+            b[:, 16:20] = uv.astype('<f2').view(np.uint8).reshape(m, 4); lods.append([ni, len(F) * 3]); vb.append(b); ib.append((F + nv).ravel()); nv += m; ni += len(F) * 3
+        plants[name] = {'lods': lods, 'lo': [round(float(x), 5) for x in lo], 'size': [round(float(x), 5) for x in size], 'height': round(float(z['high']), 3), 'whole': 1, **more}
+    V, I = np.concatenate(vb), np.concatenate(ib).astype(np.uint32); top = 0; code = np.zeros(len(I), np.uint32); order = np.full(len(V), -1, np.int64); used = 0 # corners in the order in which they are first used
+    for k, i in enumerate(I):
+        if order[i] < 0: order[i] = used; used += 1
+    back = np.zeros(used, np.int64); on = order >= 0; back[order[on]] = np.flatnonzero(on); V = V[back]; I = order[I]
+    for k, i in enumerate(I): code[k] = top - i; top += i == top
+    d = np.diff(V.astype(np.int16), axis=0, prepend=np.zeros((1, 20), np.int16)).astype(np.uint8).T.tobytes(); e = code.astype('<u4').view(np.uint8).reshape(-1, 4).T.tobytes(); h = json.dumps({'meta': {'plants': plants}, 'arrays': {'vb': {'type': 'u8', 'at': 0, 'bytes': len(d), 'stride': 20}, 'ib': {'type': 'u32', 'at': len(d), 'bytes': len(e), 'index': 1}}}, separators=(',', ':')).encode(); OUT.write_bytes(gzip.compress(b'HPK1' + struct.pack('<I', len(h)) + h + d + e, 9, mtime=0)); print(OUT, OUT.stat().st_size // 1024, 'kB,', len(V), 'corners', len(I) // 3, 'triangles')
 if __name__ == '__main__':
-    vb, ib, plants, nv, ni = [], [], {}, 0, 0; shapes = HOLD / 'shapes'; shapes.mkdir(exist_ok=True)
+    shapes = HOLD / 'shapes'; shapes.mkdir(exist_ok=True)
     for name, (make, views, w, h, tree, trunk) in MAKE.items():
         f = shapes / f'{name}.npz'
         if (ONLY and name in ONLY) or not f.exists():
@@ -135,14 +150,4 @@ if __name__ == '__main__':
             np.savez_compressed(f, wide=wide, high=high, **{k: np.array(v) for k, v in d.items()})
             for i in range(views): own, above, front = pictures(turned(S0, i / views * math.tau if tree else i * math.pi), wide, high, w, h, name); np.savez_compressed(HOLD / f'{name}-{i}-{w}x{h}.npz', own=own, above=above, front=front, wide=wide, high=high)
             print(name, len(d['f0']), len(d['f1']), 'triangles, ao', round(float(np.mean(d['ao0'])), 2), flush=True)
-        z = np.load(f); lo = np.minimum(z['p0'].min(0), z['p1'].min(0)); size = np.maximum(z['p0'].max(0), z['p1'].max(0)) - lo + 1e-6; lods = []
-        for l in (0, 1):
-            p, n, uv, c, lay, F = (z[f'{k}{l}'] for k in ('p', 'n', 'uv', 'c', 'lay', 'f')); m = len(p); b = np.zeros((m, 20), np.uint8); b[:, 0:6] = np.round((p - lo) / size * 65535).astype('<u2').view(np.uint8).reshape(m, 6); b[:, 6:8] = np.round(np.clip(z[f'flex{l}'], 0, 1) * 65535).astype('<u2').view(np.uint8).reshape(m, 2); b[:, 8:10] = np.round(octa(n) * 127).astype(np.int8).view(np.uint8); b[:, 10] = np.round(np.clip(z[f'ao{l}'], 0, 1) * 255); b[:, 11] = np.round(z[f'thin{l}'] * 255); b[:, 12:15] = np.round(np.clip(c * .5, 0, 1) ** (1 / 2.2) * 255); b[:, 15] = np.where(lay < 3, lay + 9, lay); # trunks in the colours of their picture: 10, 11
-            b[:, 16:20] = uv.astype('<f2').view(np.uint8).reshape(m, 4); lods.append([ni, len(F) * 3]); vb.append(b); ib.append((F + nv).ravel()); nv += m; ni += len(F) * 3
-        plants[name] = {'lods': lods, 'lo': [round(float(x), 5) for x in lo], 'size': [round(float(x), 5) for x in size], 'height': round(float(z['high']), 3), 'whole': 1, **({'trunk': 1} if trunk else {})}
-    V, I = np.concatenate(vb), np.concatenate(ib).astype(np.uint32); top = 0; code = np.zeros(len(I), np.uint32); order = np.full(len(V), -1, np.int64); used = 0 # corners in the order in which they are first used
-    for k, i in enumerate(I):
-        if order[i] < 0: order[i] = used; used += 1
-    back = np.zeros(used, np.int64); on = order >= 0; back[order[on]] = np.flatnonzero(on); V = V[back]; I = order[I]
-    for k, i in enumerate(I): code[k] = top - i; top += i == top
-    d = np.diff(V.astype(np.int16), axis=0, prepend=np.zeros((1, 20), np.int16)).astype(np.uint8).T.tobytes(); e = code.astype('<u4').view(np.uint8).reshape(-1, 4).T.tobytes(); h = json.dumps({'meta': {'plants': plants}, 'arrays': {'vb': {'type': 'u8', 'at': 0, 'bytes': len(d), 'stride': 20}, 'ib': {'type': 'u32', 'at': len(d), 'bytes': len(e), 'index': 1}}}, separators=(',', ':')).encode(); OUT.write_bytes(gzip.compress(b'HPK1' + struct.pack('<I', len(h)) + h + d + e, 9, mtime=0)); print(OUT, OUT.stat().st_size // 1024, 'kB,', len(V), 'corners', len(I) // 3, 'triangles')
+    write({n: {'trunk': 1} if m[5] else {} for n, m in MAKE.items()}, lambda lay: np.where(lay < 3, lay + 9, lay)) # trunks in the colours of their picture: 10, 11

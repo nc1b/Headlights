@@ -16,7 +16,7 @@ export const lookOf = (i) => { const [car, a, finish, rim] = DRIVE[i], patrol = 
 export class Street {
   /** traffic: 0 none, 1 some, 2 a lot. */
   constructor(scene, ground, things, { traffic = 1, seed = 1, solids = null } = {}) {
-    this.solids = solids; this.nodes = new Map(); this.fresh = true; this.scene = scene; this.ground = ground; this.things = things; this.skins = []; this.toys = []; const d = this.d = new Dice(seed, 17, 3); this.parked = things.parked.map((p) => { const i = d.int(DRIVE.length - 1), up = ground.normal(p.x, p.y, 1.2), y = p.yaw + d.range(-.03, .03); return { i, x: p.x, y: p.y, m: place([p.x, p.y, p.z], y, up), wheels: [0, 1, 2, 3].map((k) => ({ spin: d.range(0, 6), steer: k < 2 ? d.range(-.2, .2) : 0, up: 0 })), lights: OFF, dirt: 0, yaw: y, n: 0 }; }); this.parked.forEach((c, n) => { c.n = n; }); this.left = [];
+    this.solids = solids; this.nodes = new Map(); this.fresh = true; this.scene = scene; this.ground = ground; this.things = things; this.skins = []; this.toys = []; const d = this.d = new Dice(seed, 17, 3); this.parked = things.parked.map((p) => { const i = d.int(DRIVE.length - 1), up = ground.normal(p.x, p.y, 1.2), y = p.yaw + d.range(-.03, .03); return { i, x: p.x, y: p.y, m: place([p.x, p.y, p.z], y, up), wheels: [0, 1, 2, 3].map((k) => ({ spin: d.range(0, 6), steer: k < 2 ? d.range(-.2, .2) : 0, up: 0 })), lights: OFF, dirt: 0, yaw: y, n: 0, stands: true, name: DRIVE[i][0] }; }); this.parked.forEach((c, n) => { c.n = n; }); this.left = []; this.settle(scene);
     this.tours = []; this.cars = []; if (traffic) this.plan(d, traffic); this.t = 0; this.folk = things.people.map((p) => ({ ...p, i: d.int(5), k: d.int(2), tint: d.int(16), hx: p.x, hy: p.y, hz: p.z, v: 1.15 + d.next() * .4, run: 0, back: 0, shade: 11, look: 0, face0: p.face }));
   }
   skin(i) { if (!this.skins[i]) { if (this.made > (this.ago ? 0 : 3)) return null; this.made++; this.skins[i] = this.scene.cars.skin(lookOf(i), this.scene.gfx.own ? 0 : Math.min(1, this.scene.tier) /* every thread of our own engine has a copy */); } return this.skins[i]; }
@@ -28,15 +28,17 @@ export class Street {
     for (const w of car.wheels) for (const s of [-1, 1]) for (const [r, x, col] of [[w.r, w.x + w.w * .45, [20, 20, 22]], [w.r * .6, w.x + w.w * .47, [150, 152, 156]]].slice(0, far ? 1 : 2)) for (let q = 0, N = far ? 5 : 8; q < N; q++) { const a = q / N * 6.2832, b = (q + 1) / N * 6.2832, at = (t) => [s * x, w.y + Math.cos(t) * r, w.r + Math.sin(t) * r], M_ = [s * x, w.y, w.r]; if (s > 0) put(M_, at(a), at(b), col); else put(M_, at(b), at(a), col); }
     return (this.toys[at] = S.things.mesh(v, ix));
   }
-  gone() { this.scene.plants.guests = null; for (const c of this.left) c.own?.drop(); for (const s of this.skins) s?.drop(); for (const t of this.toys) if (t) this.scene.things.drop(t); this.skins = []; this.toys = []; }
+  gone() { this.scene.plants.guests = null; this.scene.standing = null; for (const c of this.left) c.own?.drop(); for (const s of this.skins) s?.drop(); for (const t of this.toys) if (t) this.scene.things.drop(t); this.skins = []; this.toys = []; }
 
   // ---- parked cars belong to nobody
+  /** What throws shadows without ever moving (soft/shade.js). */
+  settle(scene) { scene.standing = () => [...this.parked, ...this.left].filter((c) => !c.taken); }
   /** The nearest one that somebody on foot could get into: { c, d (metres from its side) } or nothing. */
   within(x, y, far) { let b = null; for (const c of [...this.parked, ...this.left]) { if (c.taken) continue; const dx = x - c.x, dy = y - c.y; if (dx * dx + dy * dy > 49) continue; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), f = Math.abs(dx * s + dy * k) - 2.1, r = Math.abs(dx * k - dy * s) - .9, d = Math.hypot(Math.max(0, f), Math.max(0, r)); if (d < far && (!b || d < b.d)) b = { c, d }; } return b; }
   /** Somebody drives off in it. solids: what stands there, without it now. */
   borrow(c) { c.taken = true; for (const o of c.solid ? [c.solid] : this.solids?.(c.x, c.y) ?? []) if (o.kind === 4 && Math.hypot(o.x - c.x, o.y - c.y) < .8 && Math.abs(o.hx - .9) < .35) o.gone = true; }
   /** The car that is left behind for it stays where it is. */
-  leave(look, skin, m, yaw, wheels, dirt, wreck) { const c = { i: null, look, own: skin, x: m[12], y: m[13], yaw, m: m.slice(), wheels: wheels.map((w) => ({ ...w })), lights: OFF, dirt, wreck, n: 1000 + this.left.length }; this.left.push(c); return c; }
+  leave(look, skin, m, yaw, wheels, dirt, wreck) { const c = { i: null, look, own: skin, x: m[12], y: m[13], yaw, m: m.slice(), wheels: wheels.map((w) => ({ ...w })), lights: OFF, dirt, wreck, n: 1000 + this.left.length, stands: true, name: look.car }; this.left.push(c); return c; }
 
   // ---- ways through the town: closed ones, always on the right-hand side
   plan(d, much) {
@@ -118,7 +120,7 @@ export class Street {
   /** Adds everything that can be seen to the lists of the scene. */
   show(eye, fwd, dark) {
     const S = this.scene, Q = this.ground.shade?.sun ? this.ground.shade : null, [many, real, far] = (S.gfx.own ? OWN : MUCH)[S.lite ? 0 : S.tier], list = []; this.made = 0; for (const c of this.left) if (!c.taken) { const x = c.x - eye[0], y = c.y - eye[1]; if (x * x + y * y < 110 * 110 && x * fwd[0] + y * fwd[1] > -9) { c.skin = c.own ??= S.cars.skin(c.look, S.tier); if (Q) c.sun ??= Q.at(c.x, c.y, c.m[14] + .6); S.cars.add(c); } } for (const c of this.parked) { if (c.taken) continue; const x = c.x - eye[0], y = c.y - eye[1], q = x * x + y * y; if (q < far * far && x * fwd[0] + y * fwd[1] > -9) list.push([q, c]); } for (const c of this.cars) { if (c.hid) continue; const x = c.x - eye[0], y = c.y - eye[1], q = x * x + y * y; if (q < far * far && x * fwd[0] + y * fwd[1] > -9) list.push([q * .8, c]); if (!c.off) { c.lights.head = c.lights.tail = dark ? 1 : 0; } }
-    list.sort((a, b) => a[0] - b[0]); let n = 0; for (const [q, c] of list) { const s = n < many && q < real * real ? this.skin(c.i) : null; if (s) { n++; c.skin = s; c.crowd = true; if (Q && (c.sun === undefined || c.tour)) { const k = Q.at(c.m[12], c.m[13], c.m[14] + .6); c.sun = c.sun === undefined || !c.tour ? k : c.sun + (k - c.sun) * .2; } S.cars.add(c); } else S.things.loose.push({ mesh: this.toy(c.i, S.gfx.own && q > 2300 ? 1 : 0), m: c.m, r: 3 }); } this.ago = 1; this.actors(eye, fwd); this.guests(eye);
+    list.sort((a, b) => a[0] - b[0]); let n = 0; for (const [q, c] of list) { const s = n < many && q < real * real ? this.skin(c.i) : null; if (s) { n++; c.skin = s; c.crowd = true; c.near = false; if (Q && (c.sun === undefined || c.tour)) { const k = Q.at(c.m[12], c.m[13], c.m[14] + .6); c.sun = c.sun === undefined || !c.tour ? k : c.sun + (k - c.sun) * .2; } S.cars.add(c); } else S.things.loose.push({ mesh: this.toy(c.i, S.gfx.own && q > 2300 ? 1 : 0), m: c.m, r: 3 }); } this.ago = 1; this.actors(eye, fwd); this.guests(eye);
   }
 }
 /** Which of folk.js somebody is. */

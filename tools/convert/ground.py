@@ -5,7 +5,7 @@ import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFilter
 RB, LIB, OLD, LEAF, OUT = map(pathlib.Path, sys.argv[1:6]); N = 1024
-LAYERS = [('litter', 'rb:0'), ('moss', 'rb:1'), ('turf', 'rb:2'), ('mud', 'rb:3'), ('gravel', 'rb:4'), ('needles', 'rb:5'), ('tarmac', 'agg'), ('snow', 'ph:snow_02'), ('sand', 'ph:red_sand'), ('cracked', 'ph:cracked_red_ground'), ('burnt', 'ph:burned_ground_01'), ('rock', 'ph:rock_face_03'), ('paving', 'ph:concrete_pavement_02'), ('soil', 'ph:farm_soil'), ('drygrass', 'ph:withered_grass'), ('barkSpruce', 'bark:0'), ('barkBirch', 'bark:1'), ('barkRock', 'bark:5'), ('barkWood', 'bark:7'), ('stones', 'ph:red_laterite_soil_stones'), ('beach', 'made:beach'), ('slabs', 'made:slabs'), *((n, 'leaf:' + n) for n in ('palmbark', 'palmring', 'fronds', 'fans', 'twigs', 'blooms'))]
+LAYERS = [('litter', 'rb:0'), ('moss', 'rb:1'), ('turf', 'rb:2'), ('mud', 'rb:3'), ('gravel', 'rb:4'), ('needles', 'rb:5'), ('tarmac', 'agg'), ('snow', 'ph:snow_02'), ('sand', 'ph:red_sand'), ('cracked', 'ph:cracked_red_ground'), ('burnt', 'ph:burned_ground_01'), ('rock', 'ph:rock_face_03'), ('paving', 'ph:concrete_pavement_02'), ('soil', 'ph:farm_soil'), ('drygrass', 'ph:withered_grass'), ('barkSpruce', 'bark:0'), ('barkBirch', 'bark:1'), ('barkRock', 'bark:5'), ('barkWood', 'bark:7'), ('stones', 'ph:red_laterite_soil_stones'), ('beach', 'made:beach'), ('slabs', 'made:slabs'), *((n, 'leaf:' + n) for n in ('palmbark', 'palmring', 'fronds', 'fans', 'twigs', 'blooms', 'crag', 'stumps', 'granite', 'quiver'))] # the last four: tools/coast/scans.py
 def scan(name):
     d = LIB / 'ph' / name
     if d.exists(): c, h = d / 'diff.jpg', next(iter([*d.glob('disp.*')]), None)

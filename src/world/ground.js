@@ -4,7 +4,7 @@ const CELL = 32, REACH = 34, { sqrt, abs, floor, max, min } = Math;
 
 export class Ground {
   /** land: see lands.js; roads: see roads.js */
-  constructor(world, land) { this.world = world; this.land = land; this.cells = new Map(); this.roads = null; this.seed = world.seed * 13 + world.land * 1009 + 5; this.high = land.hills * (world.hills ?? 1); this.hit = { z: 0, d: 0, s: 0, edge: null, half: 0, over: 1e9, w: 0, i: 0, t: 0 }; }
+  constructor(world, land) { if (!land.coast) this.forRoads.water = land.water; this.world = world; this.land = land; this.cells = new Map(); this.roads = null; this.seed = world.seed * 13 + world.land * 1009 + 5; this.high = land.hills * (world.hills ?? 1); this.hit = { z: 0, d: 0, s: 0, edge: null, half: 0, over: 1e9, w: 0, i: 0, t: 0 }; }
   /** The land as it was before anybody built a road. */
   natural = (x, y) => { const a = this.high; if (this.shore) { const d = this.shore(y) - x, z = hills(x / 420, y / 420, this.seed + 9, 2) * a; return d <= 0 ? z : max(z - (d < 6 ? d * .03 : .18 + (d - 6) * .085), -4.6); } /* a beach, and the sea */ if (this.land.flat) return this.land.dune ? hills(x / 90, y / 70, this.seed, 2) * 2.2 * (this.world.hills ?? 1) + hills(x / 420, y / 420, this.seed + 9, 2) * a : hills(x / 420, y / 420, this.seed + 9, 2) * a; return hills(x / 330, y / 330, this.seed, 3, .45) * a + hills(x / 60, y / 60, this.seed + 40, 2) * (this.land.rough ?? 1.1); };
   /** The same for whoever builds roads: never lower than a bit above the water. */

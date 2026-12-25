@@ -26,7 +26,7 @@ const GROUND_VS = LIGHT + `
 layout(location=0) in float aZ; layout(location=1) in vec4 aN; layout(location=2) in vec4 aW; uniform vec4 uTile; uniform vec2 uCorner; out vec3 vP; out vec3 vN; out vec2 vXY; out vec4 vFog; out vec4 vW; out float vOpen;
 void main() { int n = int(uTile.w) + 3, i = gl_VertexID % n, j = gl_VertexID / n; vec2 g = clamp(vec2(float(i - 1), float(j - 1)), 0., uTile.w) * uTile.z; vP = vec3(uTile.xy + g, aZ - uEye.z); vN = aN.xyz; vOpen = aN.w; vW = aW; vXY = uCorner + g; float T = exp(-thick(vP)); vFog = vec4(glow(normalize(vP)) * (1. - T) + AIR_CORNER(vP), T); gl_Position = uVP * vec4(vP, 1.); }`;
 const GROUND_FS = COMMON_FS + `
-in vec4 vW; in float vOpen; uniform vec4 uLayer; uniform vec4 uMetres; uniform vec3 uTint[4]; uniform float uEmber;
+in vec4 vW; in float vOpen; uniform vec4 uLayer; uniform vec4 uMetres; uniform vec3 uTint[4]; uniform float uEmber; uniform vec4 uFar; uniform vec2 uFarAt;
 void main() {
   vec2 dx = dFdx(vXY), dy = dFdy(vXY); vec3 c = vec3(0.); float h = 0., all = 0., dist = length(vP); vec4 n2 = texture(uNoise, vXY / 11.3), n1 = NOISE2(n2, vXY / 57.); vec4 w = max(vW + (n2.rgba - .5) * .35 * step(.01, vW), 0.);
 #ifdef LITE
@@ -38,7 +38,7 @@ void main() {
 #endif
     float k = w[i] * (.15 + t.a); k *= k; c += t.rgb * uTint[i] * k; h += t.a * k; all += k; }
 #endif
-  c /= max(all, 1e-4); h /= max(all, 1e-4); c *= .72 + .56 * n1.r * (.6 + .8 * n2.g); vec3 N = normalize(vN); gSun = sat(length(vN) * 2. - 1.);
+  c /= max(all, 1e-4); h /= max(all, 1e-4); c *= .72 + .56 * n1.r * (.6 + .8 * n2.g); if (uFar.a > 0. && dist > uFarAt.x) c = mix(c, uFar.rgb * (.74 + .52 * n2.a), sat((1. - vW.z) * (1. - vW.w)) * smoothstep(.26, .56, n2.r * .7 + n2.b * .3) * uFar.a * smoothstep(uFarAt.x, uFarAt.y, dist)); vec3 N = normalize(vN); gSun = sat(length(vN) * 2. - 1.);
 #ifdef BUMP
   if (dist < 32.) N = bump(N, h * .05, 1. - dist / 32.);
 #endif
@@ -86,16 +86,18 @@ void main() {
   col = col * vFog.a + vFog.rgb + AIR_PIXEL(vP); o = vec4(shine(col) + (grain(gl_FragCoord.xy) - .5) / 255., alpha);
 }`;
 const WATER_VS = LIGHT + `layout(location=0) in vec2 aPos; uniform vec4 uAt; out vec3 vP; out vec2 vXY; void main() { vP = vec3(aPos * uAt.w, uAt.z - uEye.z); vXY = uEye.xy + vP.xy; gl_Position = uVP * vec4(vP, 1.); }`;
-const WATER_FS = LIGHT + `uniform sampler2D uNoise; uniform vec4 uShore; in vec3 vP; in vec2 vXY; out vec4 o; // uShore: where the water begins: x at a place, how it leans, that place; 1 = the sea
+const WATER_FS = LIGHT + `uniform sampler2D uNoise; uniform vec4 uShore; uniform vec4 uWake[2]; in vec3 vP; in vec2 vXY; out vec4 o; // uShore: where the water begins: x at a place, how it leans, that place; 1 = the sea
 void sea() {
   float t = uEye.w, dist = length(vP), d = uShore.x + uShore.y * (vXY.y - uShore.z) - vXY.x; vec4 n0 = texture(uNoise, vXY / 53. + t * vec2(.004, .002)), p = texture(uNoise, vXY / 9. + t * vec2(.016, .004)), q = texture(uNoise, vXY / 3.3 - t * vec2(.020, .013)); vec2 r = ((p.rg + q.gb - 1.) * .24 + (n0.rg - .5) * .10) / (1. + dist * .012); vec3 N = normalize(vec3(r, 1.)), E = -vP / dist; float f = .025 + .975 * pow(1. - max(dot(N, E), 0.), 5.), shallow = exp(-max(d, 0.) / 17.); vec3 R = reflect(-E, N), light = uSky.rgb + uSunCol.rgb * max(uSunDir.z, .12) * .8;
   vec3 c = mix(vec3(.004, .030, .046), vec3(.055, .185, .175), shallow) * light, up = mix(uFogCol.rgb * 1.15, uSky.rgb * 1.1, sat(R.z * 2.2)); float w1 = 1.3 + 1.5 * sin(t * .55 + n0.r * 9.), w2 = 9. + 3. * sin(t * .31 + n0.g * 11.), lace = smoothstep(.34, .62, p.b * .6 + q.a * .5), foam = smoothstep(1.7, .1, abs(d - w1)) * (.45 + .55 * lace) + smoothstep(1.5, .2, abs(d - w2)) * smoothstep(.45, .6, n0.b) * lace + smoothstep(.70, .82, p.r * .5 + q.g * .5) * .35 * smoothstep(10., 40., d); foam = sat(foam) * smoothstep(320., 60., dist);
   vec3 col = mix(c + up * f, vec3(.80) * light, foam * .85); int n = int(uCount.x); for (int i = 0; i < n; i++) { vec3 L, l = lampAt(i, vP, L); col += l * (.012 + foam * .5); col += l * pow(max(dot(N, normalize(E + L)), 0.), 160.) * 4. * f; } col += uSunCol.rgb * pow(max(dot(N, normalize(E + uSunDir.xyz)), 0.), 170.) * 26. * f; float T = exp(-thick(vP)); o = vec4(shine(col * T + glow(-E) * (1. - T) + airlight(vP)), mix(1., .25, smoothstep(1.6, -.4, d)));
 }
-void main() { if (uShore.w > .5) { sea(); return; } float t = uEye.w, dist = length(vP); vec2 r = (texture(uNoise, vXY / 7. + t * vec2(.010, .007)).rg + texture(uNoise, vXY / 3.1 - t * vec2(.012, .017)).gb - 1.) * .12 / (1. + dist * .02); vec3 N = normalize(vec3(r, 1.)), E = -vP / dist; float f = .03 + .97 * pow(1. - max(dot(N, E), 0.), 5.); vec3 R = reflect(-E, N), c = vec3(.010, .012, .008) * (uSky.rgb * 1.5 + .02), up = mix(uFogCol.rgb * 1.2, uSky.rgb, sat(R.z * 2.)) * (.25 + .75 * smoothstep(.05, .5, R.z));
-  int n = int(uCount.x); for (int i = 0; i < n; i++) { vec3 L, q = lampAt(i, vP, L); c += q * .010; c += q * pow(max(dot(N, normalize(E + L)), 0.), 220.) * 5. * f; } c += uSunCol.rgb * pow(max(dot(N, normalize(E + uSunDir.xyz)), 0.), 500.) * 60. * f; float T = exp(-thick(vP)); o = vec4(shine((c + up * f) * T + glow(-E) * (1. - T) + airlight(vP)), .93); }`;
+void main() { if (uShore.w > .5) { sea(); return; } float t = uEye.w, dist = length(vP); vec4 p = texture(uNoise, vXY / 7. + t * vec2(.010, .007)), q = texture(uNoise, vXY / 3.1 - t * vec2(.012, .017)); vec2 r = (p.rg + q.gb - 1.) * .12 / (1. + dist * .02); float foam = 0.;
+  if (uWake[1].y > 0.) { vec2 d = vXY - uWake[0].xy; float back = uWake[1].x - dot(d, uWake[0].zw), ac = d.x * uWake[0].w - d.y * uWake[0].z, aa = abs(ac); if (back > -.7 && back < 36. && aa < 13.) { float b = max(back, 0.), arm = aa - (1. + b * .30), fade = exp(b * -.07) * smoothstep(-.7, .5, back) * uWake[1].y, wide = 1. / (1. + b * .10), hump = exp(arm * arm * wide * -1.1) * fade, wave = sin(arm * 4.6 - .6) * exp(arm * arm * wide * wide * -.22) * fade * .42, lace = smoothstep(.30, .66, p.b * .5 + q.a * .62), mid = smoothstep(1.35, .35, aa * wide) * exp(b * -.13) * uWake[1].y * smoothstep(-.2, 1., back); r += vec2(uWake[0].w, -uWake[0].z) * sign(ac) * min(aa * 4., 1.) * wave; float g = texture(uNoise, vXY / .9 + vec2(p.r * .4, -t * .05)).r, much = sat(hump * .55 + mid * .85); foam = much * smoothstep(0., .22, g * .45 + q.a * .55 - (1. - much * .62) + .30 + lace * .10); } }
+  vec3 N = normalize(vec3(r, 1.)), E = -vP / dist; float f = .03 + .97 * pow(1. - max(dot(N, E), 0.), 5.); vec3 R = reflect(-E, N), c = vec3(.010, .012, .008) * (uSky.rgb * 1.5 + .02), up = mix(uFogCol.rgb * 1.2, uSky.rgb, sat(R.z * 2.)) * (.25 + .75 * smoothstep(.05, .5, R.z)); c = mix(c, vec3(.73) * (uSky.rgb + uSunCol.rgb * max(uSunDir.z, .12) * .8), foam * .8); up *= 1. - foam * .8;
+  int n = int(uCount.x); for (int i = 0; i < n; i++) { vec3 L, q = lampAt(i, vP, L); c += q * (.010 + foam * .4); c += q * pow(max(dot(N, normalize(E + L)), 0.), 220.) * 5. * f; } c += uSunCol.rgb * pow(max(dot(N, normalize(E + uSunDir.xyz)), 0.), 500.) * 60. * f; float T = exp(-thick(vP)); o = vec4(shine((c + up * f) * T + glow(-E) * (1. - T) + airlight(vP)), .93); }`;
 
-const SIZES = [32, 16, 8, 4, 2]; // squares along one side of a tile
+const CALM = new Float32Array(8), NOTHING = new Float32Array(4), SIZES = [32, 16, 8, 4, 2]; // squares along one side of a tile
 export class LandView {
   constructor(gfx, pictures) {
     const gl = gfx.gl; this.gfx = gfx; this.pictures = pictures; this.tiles = new Map(); this.pool = []; this.waste = []; this.ground = null;
@@ -148,13 +150,13 @@ export class LandView {
   setup(at, open_) { const gl = this.gfx.gl; if (at.uOpen) gl.uniform1f(at.uOpen, open_); if (at.uGlow) gl.uniform1f(at.uGlow, this.land.glow ?? 0); }
   draw(frame, tiles, open_ = 1) {
     const g = this.gfx, gl = g.gl, L = this.land, P = this.pictures, e = frame.eye; g.bind('uNoise', P.noise); g.bind('uGroundTex', P.ground); g.state(1);
-    const a = g.use(this.pGround); this.setup(a, open_); gl.uniform4fv(a.uLayer, L.layers.map((k) => Math.max(0, P.slots.indexOf(k)))); gl.uniform4fv(a.uMetres, L.tiles); gl.uniform3fv(a.uTint, L.tints.flat()); gl.uniform1f(a.uEmber, L.embers ? 1 : 0); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2);
+    const a = g.use(this.pGround); this.setup(a, open_); gl.uniform4fv(a.uLayer, L.layers.map((k) => Math.max(0, P.slots.indexOf(k)))); gl.uniform4fv(a.uMetres, L.tiles); gl.uniform3fv(a.uTint, L.tints.flat()); gl.uniform1f(a.uEmber, L.embers ? 1 : 0); gl.uniform4fv(a.uFar, L.far ?? NOTHING); gl.uniform2f(a.uFarAt, (this.small ?? 40) * .55, (this.small ?? 40) * 1.02); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2);
     for (const t of tiles) { const m = t.use, n = SIZES[m.level]; gl.uniform4f(a.uTile, t.tx * TILE - e[0], t.ty * TILE - e[1], TILE / n, n); gl.uniform2f(a.uCorner, t.tx * TILE, t.ty * TILE); gl.bindVertexArray(m.vao); g.draw(0, this.index[m.level].n); } gl.disable(gl.POLYGON_OFFSET_FILL);
   }
   /** Where there is water, the roads leave their depth behind: many of them lie above it. */
   drawRoads(frame, see, open_ = 1, mirror = null) {
     const g = this.gfx, gl = g.gl, R = this.land.road, e = frame.eye, b = g.use(this.pRoad); g.bind('uNoise', this.pictures.noise); g.bind('uGroundTex', this.pictures.ground); g.bind('uTex', this.pictures.road); g.state(1, 'mix', this.land.water !== undefined); this.setup(b, open_); gl.uniform4f(b.uRoad, Math.max(0, this.pictures.slots.indexOf(R.layer)), R.tile, R.crack, this.ground.world.roads === 0 && !this.land.city ? 0 : R.lines); gl.uniform4f(b.uRoad2, R.edge, R.ruts ?? (R.dirt > .5 ? .7 : 0), R.street ?? 0, 0); gl.uniform3fv(b.uRoadTint, R.tint); if (b.uMirror) { gl.uniform4f(b.uMirror, mirror?.w ?? 1, mirror?.h ?? 1, mirror ? 1 : 0, frame.fov); if (!mirror) g.bind('uBack', this.pictures.noise); }
     for (const p of this.bands) { const x = p.at[0] - e[0], y = p.at[1] - e[1], z = p.at[2] - e[2]; if (Math.hypot(x, y) > see + p.r || !frame.sees(x, y, z, p.r)) continue; gl.uniform3f(b.uAt, x, y, z); gl.bindVertexArray(p.vao); g.draw(0, p.n); }
-    if (this.land.water !== undefined) { const w = g.use(this.pWater); g.state(0, 'mix', false); gl.uniform4f(w.uAt, 0, 0, this.land.water, this.ground.shore ? 1500 : see * 1.2); const sh = this.ground.shore ? this.ground.waterline(e[1]) : [0, 0, 0]; gl.uniform4f(w.uShore, sh[0], sh[1], sh[2], this.ground.shore ? 1 : 0); gl.bindVertexArray(this.flat); g.draw(0, 6); } g.state(1);
+    if (this.land.water !== undefined) { const w = g.use(this.pWater); g.state(0, 'mix', false); gl.uniform4f(w.uAt, 0, 0, this.land.water, this.ground.shore ? 1500 : see * 1.2); const sh = this.ground.shore ? this.ground.waterline(e[1]) : [0, 0, 0]; gl.uniform4f(w.uShore, sh[0], sh[1], sh[2], this.ground.shore ? 1 : 0); gl.uniform4fv(w.uWake, this.wake ?? CALM); gl.bindVertexArray(this.flat); g.draw(0, 6); } g.state(1);
   }
 }

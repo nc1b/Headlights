@@ -72,14 +72,20 @@ export function makeRoads(world, natural, troll, straight) {
   for (const n of N) for (const w of n.ways) { const e = E[w.e]; w.head = w.end ? wrap(e.head[e.n - 1] + PI) : e.head[0]; } // which way a road leaves
   N.forEach((n, i) => { n.id = i; n.ways.sort((a, b) => a.head - b.head); }); return { nodes: N, edges: E, shape: kind.shape };
 }
+/** A road through water lies on a dam; here and there, where it would have gone deepest, one drives through a ford: a hand deep and some metres long. */
+function fords(e, w) {
+  const { n, z, ds } = e, at = []; for (let i = 12; i < n - 12; i++) { const s = i * ds; if (z[i] > w - .25 || s < 60 || e.long - s < 60) continue; let low = true; for (let q = -10; q <= 10; q++) if (z[i + q] < z[i]) low = false; if (low && !(at.length && s - at[at.length - 1] < 170)) at.push(s); }
+  for (let i = 0; i < n; i++) { const s = i * ds; let f = w + .16; for (const q of at) f = min(f, w + .16 - .36 * (1 - smooth(5, 14, abs(s - q)))); const h = max(.24 - abs(z[i] - f), 0) / .24; z[i] = max(z[i], f) + h * h * .06; }
+}
 /** Height along a road: the land, without its small bumps; and level where roads meet. */
 function profile(e, N, natural, isNet_, world, bumpy) {
-  const { n, x, y, z } = e; if (e.given) { const g = e.given; for (let i = 0; i < n; i++) { const t = i / (n - 1) * (g.z.length - 1), j = min(floor(t), g.z.length - 2), f = t - j; z[i] = mix(g.z[j], g.z[j + 1], f); e.bank[i] = mix(-g.bank[j], -g.bank[j + 1], f) * (bumpy < 1 ? .4 : 1); } if (bumpy < 1) { let low = 1e9; for (const v of z) low = min(low, v); for (let i = 0; i < n; i++) z[i] = (z[i] - low) * .08 + .2; } N[e.a].z = z[0]; N[e.b].z = z[n - 1]; return; }
+  const { n, x, y, z } = e; if (e.given) { const g = e.given; for (let i = 0; i < n; i++) { const t = i / (n - 1) * (g.z.length - 1), j = min(floor(t), g.z.length - 2), f = t - j; z[i] = mix(g.z[j], g.z[j + 1], f); e.bank[i] = mix(-g.bank[j], -g.bank[j + 1], f) * (bumpy < 1 ? .4 : 1); } if (bumpy < 1) { let low = 1e9; for (const v of z) low = min(low, v); for (let i = 0; i < n; i++) z[i] = (z[i] - low) * .08 + .2; } if (natural.water !== undefined) fords(e, natural.water); N[e.a].z = z[0]; N[e.b].z = z[n - 1]; return; }
   for (let i = 0; i < n; i++) z[i] = natural(x[i], y[i]); const L = e.loop, t = new Float64Array(n), m = L ? n - 1 : n, r = 9;
   for (let go = 0; go < 3; go++) { let sum = 0; const at = (i) => z[L ? (i % m + m) % m : clamp(i, 0, m - 1)]; for (let q = -r; q <= r; q++) sum += at(q); for (let i = 0; i < m; i++) { t[i] = sum / (2 * r + 1); sum += at(i + r + 1) - at(i - r); } for (let i = 0; i < m; i++) z[i] = t[i]; if (L) z[n - 1] = z[0]; }
   if (world.jumps !== 0) for (let i = 0; i < n; i++) { const s = i * e.ds, c = hills(s / 95 + e.id * 17, .5, world.seed + 77, 2) * 2.1 * bumpy * (world.jumps ?? 1), end = L ? min(s, e.long - s) : 99; z[i] += c * smooth(0, 40, end); }
-  if (L) { N[e.a].z = z[0]; return; } const za = isNet_ ? N[e.a].z : z[0], zb = isNet_ ? N[e.b].z : z[n - 1]; N[e.a].z = za; N[e.b].z = zb; const ea = za - z[0], eb = zb - z[n - 1];
+  if (L) { if (natural.water !== undefined) { fords(e, natural.water); z[n - 1] = z[0]; } N[e.a].z = z[0]; return; } const za = isNet_ ? N[e.a].z : z[0], zb = isNet_ ? N[e.b].z : z[n - 1]; N[e.a].z = za; N[e.b].z = zb; const ea = za - z[0], eb = zb - z[n - 1];
   for (let i = 0; i < n; i++) { const s = i * e.ds, q = e.long - s, w = min(90, e.long * .45); z[i] += ea * (1 - smooth(0, w, s)) + eb * (1 - smooth(0, w, q)); if (isNet_) { z[i] = mix(za, z[i], smooth(7, 34, s)); z[i] = mix(zb, z[i], smooth(7, 34, q)); const f = smooth(8, 30, min(s, q)); e.bank[i] *= f; } }
+  if (natural.water !== undefined) fords(e, natural.water);
 }
 
 // ---- finding one's way

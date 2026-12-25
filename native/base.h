@@ -1,5 +1,5 @@
 // Numbers four at a time, memory, and approximations that are good enough for light. Works with and without the vector unit (-msimd128), and as an ordinary program for the tests.
-typedef unsigned char u8; typedef signed char s8; typedef unsigned short u16; typedef short s16; typedef unsigned int u32; typedef int s32;
+typedef unsigned char u8; typedef signed char s8; typedef unsigned short u16; typedef short s16; typedef unsigned int u32; typedef unsigned long long u64; typedef int s32;
 typedef float f4 __attribute__((vector_size(16)));
 typedef s32 i4 __attribute__((vector_size(16)));
 typedef u32 u4 __attribute__((vector_size(16)));
