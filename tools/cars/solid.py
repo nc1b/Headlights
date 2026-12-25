@@ -116,7 +116,41 @@ def snap(f, P, step): # on to the exact surface
     return P
 
 
-def mesh(f, lo, hi, step, mirror=True, keep=None):
+def onto(fs, q, go=5): # on to all of these surfaces at once
+    for _ in range(go):
+        for f in fs: g = gradient(f, q); q = q - (f(*q.T) / ((g * g).sum(1) + 1e-6))[:, None] * g
+    return q
+
+
+def crease(P, edges, reach): # where two surfaces meet at an angle, the corners near by go right on to the line
+    for a, b in edges:
+        near = np.nonzero((np.abs(a(*P.T)) < reach) & (np.abs(b(*P.T)) < reach))[0]
+        if not len(near): continue
+        q = onto((a, b), P[near]); good = (np.linalg.norm(q - P[near], axis=1) < reach * 1.6) & (np.abs(a(*q.T)) < 1e-3) & (np.abs(b(*q.T)) < 1e-3); P[near[good]] = q[good]
+    return P
+
+
+def sharp(P, T, edges, step):
+    """Marching cubes know no edges: a triangle there lies half on one surface and half on the other, and the edge looks like a saw. Such triangles are cut where the two surfaces meet."""
+    for a, b in edges:
+        near = np.nonzero((np.abs(a(*P.T)) < step * 3) & (np.abs(b(*P.T)) < step * 3))[0]
+        if not len(near): continue
+        for f, g in ((a, b), (b, a)): mine = near[np.abs(f(*P[near].T)) <= np.abs(g(*P[near].T))]; q = onto((f,), P[mine], 2); ok = np.linalg.norm(q - P[mine], axis=1) < step; P[mine[ok]] = q[ok]
+        P = crease(P, ((a, b),), step * .3); tol = step * .1; kind = np.zeros(len(P), int); va, vb = np.abs(a(*P[near].T)) < tol, np.abs(b(*P[near].T)) < tol; kind[near] = va * 1 + vb * 2
+        t = np.nonzero(((kind[T] == 1).any(1)) & ((kind[T] == 2).any(1)))[0]
+        if not len(t): continue
+        E = np.sort(np.concatenate([T[t][:, [0, 1]], T[t][:, [1, 2]], T[t][:, [2, 0]]]), 1); E = np.unique(E[kind[E[:, 0]] + kind[E[:, 1]] == 3], axis=0); E = E[(kind[E] > 0).all(1) & (kind[E] < 3).all(1)]; mid = (P[E[:, 0]] + P[E[:, 1]]) / 2; q = onto((a, b), mid, 8); far_ = np.linalg.norm(q - mid, axis=1) > step * 2; q[far_] = mid[far_]; new = {tuple(e): len(P) + i for i, e in enumerate(E.tolist())}; P = np.concatenate([P, q]); add = []; cut = lambda i, j: new.get((min(i, j), max(i, j)))
+        for i, j, k in T[t].tolist():
+            for x, y, z in ((i, j, k), (j, k, i), (k, i, j)): # turned until x is the one that stands alone, or x-y is the only edge that is cut
+                p, r, w = cut(x, y), cut(x, z), cut(y, z)
+                if p is not None and r is not None: add += [(x, p, r), (p, y, z), (p, z, r)]; break
+                if p is not None and w is None: add += [(x, p, z), (p, y, z)]; break
+            else: add.append((i, j, k))
+        T = np.concatenate([np.delete(T, t, 0), np.array(add, int)])
+    return P, T
+
+
+def mesh(f, lo, hi, step, mirror=True, keep=None, edges=()):
     """Triangles of the surface of f inside a box, corners pushed on to the exact surface. mirror: only the right half is computed (box from x = 0), then doubled. keep(points) says which triangles stay."""
     from skimage.measure import marching_cubes
     lo, hi = np.array(lo, float), np.array(hi, float)
@@ -132,6 +166,7 @@ def mesh(f, lo, hi, step, mirror=True, keep=None):
     P, T, _, _ = marching_cubes(v, 0.); P = lo + P * step; T = T[:, ::-1]
     mid = mirror & (P[:, 0] < step * .02)
     P = snap(f, P, step) if len(P) < 60000 else P
+    if len(edges): P, T = sharp(P, T, edges, step); mid = np.concatenate([mid, np.zeros(len(P) - len(mid), bool)])
     if mirror: P[mid, 0] = 0
     a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; ar = np.linalg.norm(np.cross(b - a, c - a), axis=1); T = T[ar > 1e-10]
     mc = P[T].mean(1); some = np.linspace(0, len(T) - 1, min(len(T), 200)).astype(int); q = T[some]

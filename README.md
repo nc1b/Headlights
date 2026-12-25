@@ -1,18 +1,18 @@
 # Headlights
 
-Drive with friends, by a six-digit code: past neon hotels on a beach at sunset, or through a forest at night where something runs beside you. **One HTML file, no installation, works offline.**
+Drive with friends, by a six-digit code: past neon hotels on a beach at sunset, or through a forest at night where something runs beside you. Get out wherever you like, walk about, take another car. **One HTML file, no installation, works offline.**
 
 ![A rally car drives through a street of the coast city at sunset: neon signs, palms, parked cars, a wet road that mirrors all of it](docs/beach.jpg)
 
-A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt so that it runs on weak school computers and is played together. Its car, its cockpit, its driver, its forest and its road are the real ones from RallyBench, made small enough for that. So are its breaking windscreen and the recorded sounds of its crashes. Everything else is new: a city by the sea, rooms, crews with pistols, monsters, short films, a million worlds, twelve more cars.
+A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt so that it runs on weak school computers and is played together. Its car, its cockpit, its driver, its forest and its road are the real ones from RallyBench, made small enough for that. So are its breaking windscreen and the recorded sounds of its crashes. Everything else is new: a city by the sea, a life outside the car, rooms, crews with pistols, monsters, short films, a million worlds, twelve more cars.
 
 ## Play
 
 1. Open [`headlights.html`](headlights.html) here on GitHub and press the download arrow (*Download raw file*, top right).
 2. Double-click the file. It needs an up-to-date browser, but no graphics card. It is tested in Chrome's engine (Chrome, Edge, Chromebooks) and in Firefox; Safari should work too.
-3. That's all. The file is the whole game (26 MB) and starts without internet. It wants about 1.4 GB of memory while it runs.
+3. That's all. The file is the whole game (50 MB, most of it scans of real ground, stones, leaves and walls) and starts without internet. It wants @MEM@ of memory while it runs.
 
-**The newest file is version 7, 25 December 2026.** The menu says at the bottom which one you have; if it says nothing there, the file is older. If your Downloads folder still holds an older `headlights.html`, the browser calls the new one `headlights (1).html`, so delete the old one first.
+**The newest file is version 8, 25 December 2026.** The menu says at the bottom which one you have; if it says nothing there, the file is older. If your Downloads folder still holds an older `headlights.html`, the browser calls the new one `headlights (1).html`, so delete the old one first.
 
 Give the same file to your friends: everybody needs the same version.
 
@@ -62,9 +62,17 @@ The first world you see, and the land behind every code that begins with 9. Hote
 
 All of it is invented and made for this game, or public domain. There is nothing in it from any other game.
 
+### On foot
+
+![On the pavement of the beach road, beside the car: umbrellas, a café, parked cars, palms](docs/foot.jpg)
+
+**F** stops the car and lets you out; passengers can get out whenever it stands. Then you walk (**WASD** or arrow keys, the mouse looks around), run (**Shift**), jump (**Space**), switch on a torch (**L**) or see it all with your own eyes (**C**). **F** beside your car gets you in again. In the city you can take any other car that is parked there, except in a race. **R** takes you straight back into your own.
+
+Your friends see you walk, and you see them. You can pick up fuel cans by hand. Cars can knock you over, and a monster is faster than you are. While the driver is out, the car waits for them.
+
 ### The back seat
 
-Eight rounds, then it reloads. Mouse or arrow keys aim, a click or **Space** shoots, **R** reloads, the right button or **Shift** aims carefully. Look to your side and you lean out of the window. Every hit makes the monster stumble, the head counts more, and when it has had enough it goes down for a while. Trees stop bullets. Playing alone, **F** takes you into the back while the car drives itself, and to the wheel again.
+Eight rounds, then it reloads. Mouse or arrow keys aim, a click or **Space** shoots, **R** reloads, the right button or **Shift** aims carefully. Look to your side and you lean out of the window. Every hit makes the monster stumble, the head counts more, and when it has had enough it goes down for a while. Trees stop bullets. Playing alone, **P** takes you into the back while the car drives itself, and to the wheel again.
 
 ### Things break
 
@@ -88,17 +96,17 @@ Choose how much you do yourself, before a round or with **G** while driving:
 
 A sign tells the next corner or junction, a blue line on the map the way to the next can or to the gate, and what the sign says is what the junction looks like. The leader can switch the line off.
 
-Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** high beam, **C** camera (seven places, among them the driver's seat and the passenger's), **B** look back (tap or hold), **V** quick U-turn, **R** back on the road, **H** horn, **M** larger map, **F** into the back, **T** quick words, **O** sound off. All keys can be changed. Gamepads and steering wheels work too.
+Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** high beam, **C** camera (seven places, among them the driver's seat and the passenger's), **B** look back (tap or hold), **V** quick U-turn, **R** back on the road, **H** horn, **M** larger map, **F** out of the car and in again, **P** into the back, **T** quick words, **O** sound off. All keys can be changed. Gamepads and steering wheels work too.
 
 ## Change everything
 
 * **13 cars**: paint, finish, patterns, numbers, rims, lamps, horns, a duck for the roof, and tuning. The VARG R4 of RallyBench too: other colours, other stripes, your number on the door.
 * **You**: body, face, hair, hats, clothes, height. Among them the helmet and the race suit of RallyBench's driver, in your colours.
 * **The world**: the leader of a room turns land, weather, roads, monsters, gravity, grip, fog and the text on the signs, for everybody.
-* **Every land looks different to the horizon**: wooded hills, snow peaks and table mountains with their own ridges and shadows, farms, open sea on one side and a skyline on the other, under clouds that were photographed, and a printed map with contour lines for each of its million worlds.
+* **Every land looks different, from the stones at the road to the horizon**: moss, needles and fallen leaves, stumps and boulders, all from scans of real ones, heather on the moor, fords in the bog, dead trees where a fire was; wooded hills, snow peaks and table mountains with their own ridges and shadows, farms, open sea on one side and a skyline on the other, under clouds that were photographed, and a printed map with contour lines for each of its million worlds.
 * **Say it in words**: type *snowy storm, giant spiders, low gravity* or *beach at sunset, rush hour*. Any other word is a world of its own: type your name.
 
-![The desert at dusk: a wet road between cactuses, table mountains in the last light](docs/desert.jpg)
+![The desert at noon: a road between quiver trees, boulders and telegraph poles, table mountains on the horizon](docs/desert.jpg)
 
 ![Thirteen cars on a sunny forest road](docs/cars.jpg)
 
@@ -130,20 +138,20 @@ joins everything in `src/` and `assets/` into `headlights.html`. It needs nothin
 node test/all.mjs
 ```
 
-builds and tests: worlds, the city and its traffic, cars, rules, sound, directions, trees, glass, monsters, pistols, simulated beginners at the wheel, twenty people in one room, four of them in one car, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down (Node 22, [Playwright](https://playwright.dev) with Chromium). Three to four minutes, and 8 GB of memory: some of the tests open several copies of the game at once.
+builds and tests: worlds, the city and its traffic, cars and their shapes, walking, rules, sound, directions, trees, glass, monsters, pistols, simulated beginners at the wheel, twenty people in one room, four of them in one car, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down, and whether the processor and a graphics card draw the same world (Node 22, [Playwright](https://playwright.dev) with Chromium). Three to four minutes, and 8 GB of memory: some of the tests open several copies of the game at once.
 
 | | |
 | --- | --- |
 | `src/world` | codes, roads, ground, plants, signs, houses |
 | `src/car` | tyres, engine, gears, the computer driver |
-| `src/game` | rules, rounds, seats, monsters and how they move, the back seat, way-finding, camera, short films |
+| `src/game` | rules, rounds, seats, walking, the city's traffic and people, monsters and how they move, the back seat, way-finding, camera, short films |
 | `src/gl` | drawing (WebGL 2, no library) |
 | `src/soft`, `native` | drawing without WebGL: our own engine, written in C, built to WebAssembly |
 | `src/cockpit` | the cabin and the driver in the seat views, painted by a thread of their own; cracks, rain and the wiper on the windscreen |
 | `src/net` | rooms (WebRTC, no library) |
 | `src/audio` | engines, tyres, wind, weather and music, computed; crashes, monsters and pistols, recorded |
 | `src/ui` | menus, display, map |
-| `tools` | makes the cars, monsters, people, the pistol and the hands (Blender), the walls, palms and bathers of the city, the skies, and makes RallyBench's car, cockpit, plants, road and sounds small enough |
+| `tools` | makes the cars, monsters, people, the pistol and the hands (Blender), turns scans into ground, stones, leaves, walls and rooms, bakes the skies and the smoke, and makes RallyBench's car, cockpit, plants, road and sounds small enough |
 
 `index.html` and `sw.js` are for a copy on a web server, for example GitHub Pages: after the first visit it starts without internet too.
 
@@ -151,4 +159,4 @@ The page has a strict content policy: only its own code runs, and the only addre
 
 ## Thanks
 
-RallyBench by [@matthewabides](https://x.com/matthewabides) (code MIT, models and textures CC BY 4.0): without it this would look like nothing. [Poly Haven](https://polyhaven.com) and [MakeHuman](http://www.makehumancommunity.org) (CC0), the people of OpenGameArt and Freesound whose recordings scream here (CC0), Overpass (OFL). What comes from where: [CREDITS.md](CREDITS.md).
+RallyBench by [@matthewabides](https://x.com/matthewabides) (code MIT, models and textures CC BY 4.0): without it this would look like nothing. [Poly Haven](https://polyhaven.com), [ambientCG](https://ambientcg.com) and [MakeHuman](http://www.makehumancommunity.org) (CC0), the people of OpenGameArt and Freesound whose recordings scream here (CC0), Overpass (OFL). What comes from where: [CREDITS.md](CREDITS.md).

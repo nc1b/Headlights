@@ -1,7 +1,7 @@
 """The walls of the coast city -> <out>/<name>.color.png, .mask.png, .relief.png, 1024 x 1024 each; tools/facades/pack.py makes assets/walls.bin of them.      <python with bpy> tools/facades/make.py <folder with scans> <out> [only=deco,brick] [threads=3] [samples=96]
 Each picture is a piece of a front that can be repeated: built from shapes, covered with scanned surfaces, furnished with scanned things, and rendered from straight ahead under a soft white sky, so that every ledge has its shade and every corner its dirt. Sunlight is left out: the game puts it in, with the help of the relief.
 Colour: root of the light that comes back. Mask: 0 = glass, about 85 = curtain (a lit room shines through it), about 150 = has its own colour, 255 = wall that takes the colour of the house. Relief: how far it stands out of the wall, (metres + 1) / 3.
-Scans: polyhaven.com and ambientcg.com (CC0), as tools/facades/README.md lists them. Sizes of the pieces stand in src/world/coast.js as well."""
+Scans: polyhaven.com and ambientcg.com (CC0), as CREDITS.md lists them. Sizes of the pieces stand in src/world/coast.js as well."""
 import math, os, pathlib, random, sys, time
 import bpy
 import numpy as np

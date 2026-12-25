@@ -30,7 +30,7 @@ def evenly(reg, solid, e=.012):
 
 
 class Part:
-    def __init__(self, mat, f, lo, hi, tris, step=.012, mirror=True, keep=None, rules=(), by=None): self.__dict__.update(locals()) # by: the surface that it follows, where its own edges would only spoil how it shines
+    def __init__(self, mat, f, lo, hi, tris, step=.012, mirror=True, keep=None, rules=(), by=None, edges=()): self.__dict__.update(locals()) # edges: pairs of surfaces that meet in a sharp line; by: the surface that it follows, where its own edges would only spoil how it shines
 
 
 def body(c):
@@ -42,25 +42,30 @@ def body(c):
         if lip: solid = either(solid, both(rod('x', y, z + lip.get('up', 0), 0, x + w['w'] / 2 + lip['out'], r + lip['big'], .03), above(z - .06), k=.02), k=lip.get('soft', .06))
     for f in c.get('add', []): solid = either(solid, f, k=.02)
     for f in c.get('cut', []): solid = less(solid, f, k=.01)
-    solid = memo(solid); shell = solid; y0, y1, z0 = c['cabin']; hollow = both(grow(solid, -.045), ahead(y0), behind(y1), above(z0))
+    solid = memo(solid); shell = solid; sides = twin(solid) # the formulas know the right half only; whoever asks about the whole car asks this one
+    edges = []; y0, y1, z0 = c['cabin']; hollow = both(grow(solid, -.045), ahead(y0), behind(y1), above(z0))
     for w in c['wheels']: hollow = less(hollow, rod('x', w['y'], w['r'] + .01, w['x'] - w['w'] / 2 - .145, 3, w['r'] + c.get('gap', .045) + .045)) # a wall between the arch and the driver's legs
     shell = less(shell, hollow)
-    for w in c['wheels']: shell = less(shell, rod('x', w['y'], w['r'] + .01, w['x'] - w['w'] / 2 - .10, 3, w['r'] + c.get('gap', .045)))
+    for w in c['wheels']: arch = rod('x', w['y'], w['r'] + .01, w['x'] - w['w'] / 2 - .10, 3, w['r'] + c.get('gap', .045)); shell = less(shell, arch); edges.append((solid, arch))
     skin = lambda d, reg: both(grow(solid, d), reg) # what the body looks like d further out, inside a region
     trim = lambda d, reg: less(skin(d, reg), grow(solid, -.030)) # what stands on the body ends inside its wall, or whoever sits in the car looks at the back of it
     on = lambda d: (lambda P: np.abs(solid(*P.T) - d) < .004) # only the outer face of such a skin
     for reg in c.get('windows', []): # pane, and the hole for it
-        hole = both(reg, less(grow(solid, .02), grow(solid, -.10))); shell = less(shell, hole); add('glass', skin(-.012, grow(reg, .012)), *big, 300, step=.014, keep=on(-.012), by=solid) # a pane is as smooth as the body around it, up to its rim
-        if c.get('frames'): even = evenly(reg, solid); add(c['frames'], trim(.004, less(grow(even, .019), grow(even, -.001))), *big, 300, step=.0075)
+        hole = both(reg, less(grow(solid, .02), grow(solid, -.10))); shell = less(shell, hole); add('glass', skin(-.012, grow(reg, .012)), *big, 300, step=.014, keep=on(-.012), by=solid, edges=[(grow(solid, -.012), grow(reg, .012))]) # a pane is as smooth as the body around it, up to its rim
+        if c.get('frames'): even = evenly(reg, solid); add(c['frames'], trim(.004, less(grow(even, .019), grow(even, -.001))), *big, 300, step=.0075, edges=[(grow(solid, .004), grow(even, .019)), (grow(solid, .004), grow(even, -.001))])
     for mat, reg, deep, n in c.get('set', []): # lamps, grilles: sunk (deep < 0) or standing out
-        if deep < 0: shell = less(shell, both(reg, less(grow(solid, .03), grow(solid, deep))))
-        add(mat, trim(deep, reg) if deep > 0 else skin(deep + .001, grow(reg, .003)), *big, n, step=.006 if n <= 200 else .009, keep=on(deep + .001) if deep < 0 else None)
+        if -.015 < deep < 0: deep = .005 # a recess as shallow as this would be lost when the paint is thinned out, and the paint would close over the lamp: so it lies on top, like glass that ends flush
+        if deep < 0: # no recess goes as far as a wheel arch, or one looks through the lamp
+            hole = both(reg, less(grow(solid, .03), grow(solid, deep)))
+            for w in c['wheels']: hole = less(hole, rod('x', w['y'], w['r'] + .01, w['x'] - w['w'] / 2 - .12, 3, w['r'] + c.get('gap', .045) + .012))
+            shell = less(shell, hole); edges.append((solid, reg))
+        add(mat, trim(deep, reg) if deep > 0 else skin(deep + .001, grow(reg, .003)), *big, n, step=.006 if n <= 200 else .009, keep=on(deep + .001) if deep < 0 else None, edges=[(grow(solid, deep), reg) if deep > 0 else (grow(solid, deep + .001), grow(reg, .003))])
     def outer(P, N): # what one sees of the body from outside; it is painted, also right above a wheel
-        g = gradient(solid, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; return (solid(*P.T) > -.010) & ((g * N).sum(1) > .7)
+        g = gradient(sides, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; return (sides(*P.T) > -.03) & ((g * N).sum(1) > .7) # on a coarse model a flat triangle lies some centimetres below the round skin
     def within_(P, N): # everything below the skin; the cut edges of the windows belong to it too, or paint and lining meet in a saw's teeth
-        d = solid(*P.T); g = gradient(solid, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; return (d < -.02) | ((d < -.0025) & ((g * N).sum(1) < .5))
-    rules = [(within_, 'inside')] + [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) & ~outer(P, N) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x'])))(w), 'under') for w in c['wheels']] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
-    parts.insert(0, Part('paint', shell, *big, max(c.get('tris', 0), 7600), step=c.get('step', .0125) * .94, rules=rules))
+        d = sides(*P.T); g = gradient(sides, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; a = (g * N).sum(1); return (d < -.06) | ((d < -.02) & (a < .7)) | ((d < -.0025) & (a < .5))
+    rules = [(within_, 'inside')] + [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) & ~outer(P, N) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x']) & ~outer(P, N)))(w), 'under') for w in c['wheels']] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
+    parts.insert(0, Part('paint', shell, *big, max(c.get('tris', 0), 7600), step=c.get('step', .0125) * .94, rules=rules, edges=edges))
     for p in c.get('parts', []): add(p[0], p[1], *(p[2] if p[2] else big), p[3], **(p[4] if len(p) > 4 else {}))
     return parts, solid
 
@@ -115,14 +120,15 @@ def shade(P, N, bvh, rays=40, far=1.4): # how much sky a corner sees past the re
 def make(c, look=None):
     t0 = time.time(); bpy.ops.wm.read_factory_settings(use_empty=True); parts, solid = body(c); raw = []
     for p in parts:
-        t1 = time.time(); P, T = mesh(p.f, p.lo, p.hi, p.step, p.mirror, p.keep); print(f'   {p.mat:<8} {len(T):>7} {time.time() - t1:.1f} s', flush=True) if time.time() - t1 > 1.5 else None
+        t1 = time.time(); P, T = mesh(p.f, p.lo, p.hi, p.step, p.mirror, p.keep, p.edges); f = twin(p.f) if p.mirror else p.f; by = f if p.by is None else twin(p.by) if p.mirror else p.by; lines = [(twin(a), twin(b)) for a, b in p.edges]; print(f'   {p.mat:<8} {len(T):>7} {time.time() - t1:.1f} s', flush=True) if time.time() - t1 > 1.5 else None
         if not len(T): print('   nothing left of a', p.mat); continue
         big_ = len(P) >= 60000; P, T = thin(P, T, max(p.tris, 60)) if p.mat == 'paint' else slim(P, T, max(p.tris, 60), .010)
-        if big_: mid = np.abs(P[:, 0]) < 1e-6; P = snap(p.f, P, p.step); P[mid & p.mirror, 0] = 0
-        a, b, d = (P[T[:, k]] for k in range(3)); fn = np.cross(b - a, d - a); ar = np.linalg.norm(fn, axis=1); T, fn, ar = T[ar > 1e-9], fn[ar > 1e-9], ar[ar > 1e-9]; fn = fn / ar[:, None]; mid = P[T].mean(1); g = gradient(p.f, mid); flip = (g * fn).sum(1) < -.2; T[flip] = T[flip][:, ::-1]; fn[flip] *= -1
+        if big_: mid = np.abs(P[:, 0]) < 1e-6; P = snap(f, P, p.step); P[mid & p.mirror, 0] = 0
+        if lines: P = crease(P, lines, p.step * .5)
+        a, b, d = (P[T[:, k]] for k in range(3)); fn = np.cross(b - a, d - a); ar = np.linalg.norm(fn, axis=1); T, fn, ar = T[ar > 1e-9], fn[ar > 1e-9], ar[ar > 1e-9]; fn = fn / ar[:, None]; mid = P[T].mean(1); g = gradient(f, mid); flip = (g * fn).sum(1) < -.2; T[flip] = T[flip][:, ::-1]; fn[flip] *= -1
         m = np.full(len(T), M[p.mat]); done = np.zeros(len(T), bool)
         for cond, name in p.rules: hit = cond(mid, fn) & ~done; m[hit] = M[name]; done |= hit
-        raw.append(corners(P, T, p.by or p.f, m))
+        raw.append(corners(P, T, by, m))
     P = np.concatenate([r[0] for r in raw]); N = np.concatenate([r[1] for r in raw]); m = np.concatenate([r[2] for r in raw]); off = np.cumsum([0] + [len(r[0]) for r in raw]); T = np.concatenate([r[3] + o for r, o in zip(raw, off)])
     opaque = T[m[T[:, 0]] != M['glass']]; bp, bt = [tuple(p) for p in P], [tuple(map(int, t)) for t in opaque]
     for w in c['wheels']: # wheels keep the light out of their arches
@@ -140,27 +146,28 @@ def far(o, share, near=None): # farther away: fewer triangles, small things go. 
     from scipy.spatial import cKDTree
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
-    near = share > .2 if near is None else near; gone = ['seat', 'cloth', 'plate'] + ([] if near else ['turn', 'white', 'sign']); hidden = ['inside', 'under'] # hardly seen from outside
+    near = share > .2 if near is None else near; gone = ['seat', 'cloth', 'plate'] + ([] if near else ['turn', 'white', 'sign']); hidden = ['inside', 'under'] # hardly seen from outside; but paint, lining and arches are one closed shell: thinned out each by itself they would part, and one could see through the car
     tm = o['m'][o['T'][:, 0]]; OP, ON, OM, OA, OT = [], [], [], [], []; at = 0
     for name, mt in M.items():
-        T = o['T'][tm == mt]
-        if name in gone or not len(T): continue
+        shell = name == 'paint'; T = o['T'][np.isin(tm, [mt] + [M[h] for h in hidden]) if shell else tm == mt]
+        if name in gone + hidden or not len(T): continue
         key = np.round(o['P'] * 2000).astype(int); own = np.unique(T); u, inv = np.unique(key[own], axis=0, return_inverse=True); inv = inv.ravel(); full = np.zeros(len(o['P']), int); full[own] = inv; P = np.zeros((len(u), 3)); P[inv] = o['P'][own]; W = full[T]
-        lab = connected_components(coo_matrix((np.ones(len(W) * 2), (np.concatenate([W[:, 0], W[:, 1]]), np.concatenate([W[:, 1], W[:, 2]]))), shape=(len(P),) * 2), directed=False)[1][W[:, 0]]; tree = cKDTree(np.concatenate([o['P'][own], o['N'][own] * .3], 1)); seen = {}
+        lab = connected_components(coo_matrix((np.ones(len(W) * 2), (np.concatenate([W[:, 0], W[:, 1]]), np.concatenate([W[:, 1], W[:, 2]]))), shape=(len(P),) * 2), directed=False)[1][W[:, 0]]; tree = cKDTree(np.concatenate([o['P'][own], o['N'][own] * .3], 1)); seen = {}; bvh = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(map(int, w)) for w in W]) if shell else None; wm = o['m'][T[:, 0]]
         for piece in np.unique(lab):
-            w = W[lab == piece]; q = P[np.unique(w)]; size = np.sort(np.ptp(q, 0)); lamp = name in ('tail', 'head', 'lamp'); want = int(len(w) * share * (.5 if name in hidden and not near else 1)); floor = (90 if lamp or name == 'glass' else 40) if near else 30 if lamp else 16
+            w = W[lab == piece]; q = P[np.unique(w)]; size = np.sort(np.ptp(q, 0)); lamp = name in ('tail', 'head', 'lamp'); want = int((np.where(np.isin(wm[lab == piece], [M[h] for h in hidden]), 1 if near else .5, 1) * share).sum()); floor = (90 if lamp or name == 'glass' else 40) if near else 30 if lamp else 16
             if want < floor:
                 if not near and not lamp and size[1] < .16: continue # a bar or a strip: better nothing than a blade
                 want = min(len(w), floor)
-            Q, R = thin(P, w, want) if name in ('paint', 'inside', 'under') else slim(P, w, want, .018 if near else .040); out = (.006 if near else .016) if lamp or name in ('turn', 'white', 'sign') else 0 # the paint around it is coarser now: a lamp must not drown in it
+            Q, R = thin(P, w, want) if shell else slim(P, w, want, .018 if near else .040); out = (.006 if near else .016) if lamp or name in ('turn', 'white', 'sign') else 0 # the paint around it is coarser now: a lamp must not drown in it
             if not len(R): continue
             a, b, c = (Q[R[:, k]] for k in range(3)); fn = np.cross(b - a, c - a); l = np.linalg.norm(fn, axis=1); R, fn = R[l > 1e-9], (fn / (l[:, None] + 1e-12))[l > 1e-9]
             if not len(R): continue
             J = own[tree.query(np.concatenate([Q[R].reshape(-1, 3), np.repeat(fn, 3, 0) * .3], 1))[1]].reshape(-1, 3); ix = np.zeros_like(R)
+            kinds = [wm[bvh.find_nearest(Vector(p))[2]] for p in Q[R].mean(1)] if shell else [mt] * len(R)
             for i in range(len(R)):
                 for k in range(3):
-                    v, j = R[i, k], J[i, k]; n = o['N'][j]; n = fn[i] if n @ fn[i] < .3 else n; q = (piece, v, tuple(np.round(n * 3).astype(int)))
-                    if q not in seen: seen[q] = at; at += 1; OP.append(Q[v] + n * out); ON.append(n); OM.append(mt); OA.append(o['A'][j])
+                    v, j = R[i, k], J[i, k]; n = o['N'][j]; n = fn[i] if n @ fn[i] < .3 else n; q = (piece, v, kinds[i], tuple(np.round(n * 3).astype(int)))
+                    if q not in seen: seen[q] = at; at += 1; OP.append(Q[v] + n * out); ON.append(n); OM.append(kinds[i]); OA.append(o['A'][j])
                     ix[i, k] = seen[q]
             OT.append(ix)
     return {'P': np.array(OP), 'N': np.array(ON), 'm': np.array(OM), 'A': np.array(OA), 'T': np.concatenate(OT)}
