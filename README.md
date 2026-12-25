@@ -10,7 +10,7 @@ A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt 
 
 1. Open [`headlights.html`](headlights.html) here on GitHub and press the download arrow (*Download raw file*, top right).
 2. Double-click the file. It needs an up-to-date browser, but no graphics card. It is tested in Chrome's engine (Chrome, Edge, Chromebooks) and in Firefox; Safari should work too.
-3. That's all. The file is the whole game (50 MB, most of it scans of real ground, stones, leaves and walls) and starts without internet. It wants @MEM@ of memory while it runs.
+3. That's all. The file is the whole game (50 MB, most of it scans of real ground, stones, leaves and walls) and starts without internet. It wants 1.5 to 2 GB of memory while it runs.
 
 **The newest file is version 8, 25 December 2026.** The menu says at the bottom which one you have; if it says nothing there, the file is older. If your Downloads folder still holds an older `headlights.html`, the browser calls the new one `headlights (1).html`, so delete the old one first.
 
@@ -122,7 +122,7 @@ Many schools switch 3D (WebGL) off in their browsers, and a browser without a gr
 
 ![Two places, each drawn twice: a wet street of the coast city at sunset, and a road through the autumn forest by day](docs/both.jpg)
 
-How can a processor do that? It draws only few points, but each picture in slightly different places, and adds the last few up into a finer one; what moves is carried along. Measured without any graphics card, in a window of 1366 × 768, in the forest, by day and at night, in the city by the sea: about 30 pictures a second, with four processor cores at 2.8 GHz and with only two. What changes is how sharp they are: with four cores it draws 560 to 1000 points across and shows 900 to 1250; with two cores 360 to 600, and 750 to 900. The cockpit, the map and all writing are always sharp. *Settings → Picture → If this computer can't keep up* turns that round: smoother, but coarser. The pictures on this page have every point.
+How can a processor do that? It draws only few points, but each picture in slightly different places, and adds the last few up into a finer one; what moves is carried along. Measured without any graphics card, in a window of 1366 × 768, in the forest, by day and at night, in the city by the sea: about 30 pictures a second, with four processor cores at 2.8 GHz and with only two. What changes is how sharp they are: with four cores it draws 650 to 850 points across and shows 1000 to 1350; with two cores 400 to 600, and 700 to 800. The cockpit, the map and all writing are always sharp. *Settings → Picture → If this computer can't keep up* turns that round: smoother, but coarser. The pictures on this page have every point.
 
 *Settings → This computer* says what draws on yours, *Settings → Picture* lets you choose. A browser that allows neither WebGL nor WebAssembly can't show the drive; reading the map for a friend works there too.
 
@@ -138,7 +138,7 @@ joins everything in `src/` and `assets/` into `headlights.html`. It needs nothin
 node test/all.mjs
 ```
 
-builds and tests: worlds, the city and its traffic, cars and their shapes, walking, rules, sound, directions, trees, glass, monsters, pistols, simulated beginners at the wheel, twenty people in one room, four of them in one car, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down, and whether the processor and a graphics card draw the same world (Node 22, [Playwright](https://playwright.dev) with Chromium). Three to four minutes, and 8 GB of memory: some of the tests open several copies of the game at once.
+builds and tests: worlds, the city and its traffic, cars and their shapes, walking, rules, sound, directions, trees, glass, monsters, pistols, simulated beginners at the wheel, twenty people in one room, four of them in one car, and whole rounds in a browser with 3D switched off, with it, without threads, and with engines that break down, and whether the processor and a graphics card draw the same world (Node 22, [Playwright](https://playwright.dev) with Chromium). Five to six minutes, and 8 GB of memory: some of the tests open several copies of the game at once.
 
 | | |
 | --- | --- |
