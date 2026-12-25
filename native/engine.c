@@ -69,7 +69,7 @@ static unsigned long long spent[16], calls[16], cnt[16][4], least[16]; static vo
 #define draw drawT
 #endif
 /** Room for the next list of orders. */
-OUT u8 *need(u32 bytes) { if (!ready) setup(); if (bytes > ordersRoom) { give(orders); ordersRoom = bytes + bytes / 4; orders = take(ordersRoom + 64); } return orders; }
+OUT u8 *need(u32 bytes) { if (!ready) setup(); if (bytes > ordersRoom || (ordersRoom > 3000000 && bytes < ordersRoom / 8)) { /* a long list of pictures is rare: its room is not kept */ give(orders); ordersRoom = bytes + bytes / 4; orders = take(ordersRoom + 64); } return orders; }
 #ifdef TIMES
 #define TIMED(k, x) { unsigned long long t = __rdtsc(); x; spent[k] += __rdtsc() - t; calls[k]++; }
 #else
@@ -107,10 +107,13 @@ OUT void run(u32 bytes) {
 }
 /** Forgets everything: another scene begins. */
 OUT void wipe(void) {
+#ifndef GUARDED
 #ifdef __wasm__
-  heapAt = 0;
+  heapEnd = 0;
 #endif
-  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; memset(&late, 0, sizeof late); grey = 0; greyRoom = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); nearUp = 0; nearRoom = 0; MB = 0; ZP = 0; zbRoom = zpRoom = 0; memset(&Before, 0, sizeof Before); memset(&Fine, 0, sizeof Fine); memset(own, 0, sizeof own); SU.on = 0; memset(&WL, 0, sizeof WL); memset(wallLit, 0, sizeof wallLit); wallMade = 0; for (int i = 0; i < 3; i++) { SM[i].h = 0; SM[i].x1 = SM[i].x0; } memset(rim, 0, sizeof rim); memset(rimRoom, 0, sizeof rimRoom); memset(looks, 0, sizeof looks); memset(moversN, 0, sizeof moversN); shown = edges = 0; shownRoom = edgesRoom = 0; cubicOk = specks = 0;
+  wide = 0; smallAt = smallEnd = 0; memset(holes, 0, sizeof holes);
+#endif
+  memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; memset(&late, 0, sizeof late); grey = 0; greyRoom = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); nearUp = 0; nearRoom = 0; MB = 0; ZP = 0; zbRoom = zpRoom = 0; memset(&Before, 0, sizeof Before); memset(&Fine, 0, sizeof Fine); memset(own, 0, sizeof own); SU.on = 0; memset(&WL, 0, sizeof WL); memset(wallLit, 0, sizeof wallLit); wallMade = 0; for (int i = 0; i < 3; i++) { SM[i].h = 0; SM[i].x1 = SM[i].x0; } memset(rim, 0, sizeof rim); memset(rimRoom, 0, sizeof rimRoom); memset(looks, 0, sizeof looks); memset(moversN, 0, sizeof moversN); shown = edges = 0; shownRoom = edgesRoom = 0; cubicOk = specks = 0;
 }
 OUT u32 *depths(void) { return (u32 *)ZB; }
 #ifndef __wasm__

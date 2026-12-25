@@ -7,8 +7,8 @@ static struct { u8 *p; u32 n; } bufs[MOSTID];
 static Vao *vaos[MOSTID];
 static u32 *seen, seenRoom, seenStamp; static u16 *local;
 
-static void bufSet(u32 id, const u8 *src, u32 n) { if (id >= MOSTID) return; if (bufs[id].n < n || !bufs[id].p) { give(bufs[id].p); bufs[id].p = take(n + 16); bufs[id].n = n; } memcpy(bufs[id].p, src, n); }
-static void bufPart(u32 id, u32 all_, u32 at, const u8 *src, u32 n) { if (id >= MOSTID || at + n > all_) return; if (bufs[id].n < all_ || !bufs[id].p) { give(bufs[id].p); bufs[id].p = take(all_ + 16); bufs[id].n = all_; } memcpy(bufs[id].p + at, src, n); }
+static void bufSet(u32 id, const u8 *src, u32 n) { if (id >= MOSTID) return; if (bufs[id].n < n || bufs[id].n / 2 > n + 65536 || !bufs[id].p) { /* or far too large */ give(bufs[id].p); bufs[id].p = take(n + 16); bufs[id].n = n; } memcpy(bufs[id].p, src, n); }
+static void bufPart(u32 id, u32 all_, u32 at, const u8 *src, u32 n) { if (id >= MOSTID || at + n > all_) return; if (bufs[id].n < all_ || bufs[id].n / 2 > all_ + 65536 || !bufs[id].p) { give(bufs[id].p); bufs[id].p = take(all_ + 16); bufs[id].n = all_; } memcpy(bufs[id].p + at, src, n); }
 static void bufFree(u32 id) { if (id < MOSTID) { give(bufs[id].p); bufs[id].p = 0; bufs[id].n = 0; } }
 static void meshFree(Mesh *m) { while (m) { Mesh *n = m->next; give(m->ix); give(m->v); give(m->extra); give(m); m = n; } }
 static void vaoFree(u32 id) { if (id < MOSTID && vaos[id]) { meshFree(vaos[id]->mesh); give(vaos[id]); vaos[id] = 0; } }

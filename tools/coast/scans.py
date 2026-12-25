@@ -13,7 +13,7 @@ SHEETS = {'crag': 12, 'stumps': 13, 'granite': 12, 'quiver': 13}
 KINDS = {
     'boulder_e': ('rock_moss_set_01', 'rock01', 'crag', (0, 0), 3, (900, 220), 1.40, .10, 0), 'boulder_d': ('rock_moss_set_01', 'rock05', 'crag', (1, 0), 3, (800, 200), .98, .10, 0), 'boulder_c': ('rock_moss_set_02', 'rock11', 'crag', (0, 1), 3, (700, 180), .70, .22, 0), 'boulder_b': ('rock_moss_set_02', 'rock09', 'crag', (1, 1), 3, (420, 120), .47, .20, 0),
     'granite_a': ('namaqualand_boulder_04', '', 'granite', (0, 0), 0, (1100, 260), 1.20, .08, 0), 'granite_b': ('namaqualand_boulder_03', '', 'granite', (1, 0), 0, (1000, 240), 1.30, .08, 0), 'granite_c': ('namaqualand_boulder_02', '', 'granite', (0, 1), 0, (800, 200), .85, .06, 0), 'granite_d': ('namaqualand_boulder_06', '', 'granite', (1, 1), 0, (500, 130), .48, .05, 0),
-    'stump_a': ('tree_stump_01', '', 'stumps', (0, 0), 0, (900, 200), .50, .06, 0), 'stump_c': ('tree_stump_02', '', 'stumps', (1, 0), 0, (900, 200), .62, .06, 0), 'log_c': ('dead_tree_trunk_02', '', 'stumps', (0, 1), 0, (1100, 220), 1.55, .10, 0), 'root_plate_a': ('root_cluster_01', '', 'stumps', (1, 1), 0, (2600, 620), 1.45, .02, 0),
+    'stump_a': ('tree_stump_01', '', 'stumps', (0, 0), 0, (900, 200), .50, .06, 0), 'stump_c': ('tree_stump_02', '', 'stumps', (1, 0), 0, (900, 200), .62, .06, 0), 'log_c': ('dead_tree_trunk_02', '', 'stumps', (0, 1), 0, (1100, 220), 1.55, .42, 0),
     'quiver_a': ('quiver_tree_01', '', 'quiver', None, 0, (5200, 1500), .74, .02, 0), 'quiver_b': ('quiver_tree_02', '', 'quiver', (1, 1), 0, (3000, 900), .62, .02, 0)}
 def picture(scan, want=''): return next(p for p in sorted((SCANS / scan / 'textures').glob('*diff*')) if want in p.name)
 def cell(im, at, w=T // 2, h=T // 2, grey=0., light=1.):
@@ -52,7 +52,7 @@ def place(name, mat, u, at):
     if name == 'quiver_a': return (u[0] * .5, .5 + u[1] * .5) if mat == 0 else (.5 + u[0] * .5, .5 + u[1] * .5) # its trunk above left, its leaves above right
     return ((at[0] + u[0]) * .5, 1 - (at[1] + 1 - u[1]) * .5)
 if __name__ == '__main__':
-    SIDE = {'boulder': 2, 'granite': 2, 'stump_a': 2, 'stump_c': 2, 'log_c': 2, 'root_plate': 2, 'quiver': 3}; G.SHAPES = G.HOLD / 'shapes'; G.SHAPES.mkdir(exist_ok=True); names = list(KINDS)
+    SIDE = {'boulder': 2, 'granite': 2, 'stump_a': 2, 'stump_c': 2, 'log_c': 2, 'quiver': 3}; G.SHAPES = G.HOLD / 'shapes'; G.SHAPES.mkdir(exist_ok=True); names = list(KINDS)
     for sheet in SHEETS:
         f = G.LEAF / f'{sheet}.png'; SHEET = np.zeros((T, T, 3), np.uint8)
         for n, (s, part, sh, at, grid, *_r) in KINDS.items():
@@ -60,7 +60,7 @@ if __name__ == '__main__':
             if n == 'quiver_a': cell(Image.open(picture(s, 'trunk')), (0, 0)); cell(Image.open(picture(s, 'leaf')), (1, 0)); continue
             im = Image.open(picture(s))
             if grid: G.ONLY = G.ONLY; o = scan(n); uv = arrays(o)[2].reshape(-1, 2).mean(0); c = np.floor(uv * grid); w, h = im.size; im = im.crop((round(c[0] * w / grid), round((grid - 1 - c[1]) * h / grid), round((c[0] + 1) * w / grid), round((grid - c[1]) * h / grid)))
-            cell(im, at, grey=.72 if s == 'rock_moss_set_01' else .25 if sh in ('crag', 'granite') else 0., light=1.16 if s == 'rock_moss_set_01' else 1.)
+            cell(im, at, grey=.72 if s == 'rock_moss_set_01' else .25 if sh in ('crag', 'granite') else .38 if sh == 'stumps' else 0., light=1.16 if s == 'rock_moss_set_01' else 1.)
         if sheet == 'quiver': cell(Image.open(picture('quiver_tree_02')), (1, 1)); cell(Image.open(picture('quiver_tree_01', 'trunk')), (0, 1))
         a = SHEET.astype(np.float32); Image.fromarray(np.dstack([SHEET, np.full((T, T), 255, np.uint8)])).save(f)
     G.FILES.update({12: 'crag', 13: 'stumps'})

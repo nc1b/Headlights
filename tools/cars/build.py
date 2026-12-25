@@ -13,9 +13,19 @@ st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 
 
 def loft(shape):
     """A body from three outlines: side view, how wide it is along its length, and its cross section (x measured from the widest place). crown bends the top, bow the nose and the tail."""
-    S, w, C = poly(shape['side']), curve(shape['width']), poly(shape['sect']); W = max(p[0] for p in shape['sect']); k, crown, bf, br, mid = shape.get('round', .05), shape.get('crown', .05), shape.get('bow', .06), shape.get('tail', .04), shape.get('mid', 0)
+    S, w, C = poly(shape['side']), curve(shape['width']), poly([(p[0] or -1., *p[1:]) for p in shape['sect']]); # it goes on beyond the middle: an edge there would be a groove along the whole car
+    W = max(p[0] for p in shape['sect']); k, crown, bf, br, mid = shape.get('round', .05), shape.get('crown', .05), shape.get('bow', .06), shape.get('tail', .04), shape.get('mid', 0)
     def f(x, y, z):
         q = x * x; yy = y + q * (bf * st(mid, mid + 1, y) - br * st(mid, mid - 1, y)); a = S(yy, z + crown * q); b = C(np.abs(x) + W - w(y), z); return smax(a, b, k)
+    return f
+
+
+def evenly(reg, solid, e=.012):
+    """How far it is to the edge of a region, measured along the skin and not across it: a windscreen is drawn from the front, and where it bends round to the side a finger's width of rubber would become a hand's."""
+    def f(x, y, z):
+        x, y, z = np.broadcast_arrays(np.asarray(x, np.float32), np.asarray(y, np.float32), np.asarray(z, np.float32)); d = np.broadcast_to(reg(x, y, z), x.shape); out = np.array(d, np.float32); near = np.abs(d) < .06
+        if not near.any(): return out
+        p = [a[near] for a in (x, y, z)]; look = lambda g, k: g(*[a + (e if i == k else 0) for i, a in enumerate(p)]); a = d[near]; s = solid(*p); g = [look(reg, k) - a for k in range(3)]; n = [look(solid, k) - s for k in range(3)]; c = sum(u * v for u, v in zip(g, n)) / (np.sqrt(sum(u * u for u in g)) * np.sqrt(sum(u * u for u in n)) + 1e-12); out[near] = a / np.maximum(np.sqrt(np.maximum(1 - c * c, 0)), .14); return out
     return f
 
 
@@ -41,7 +51,7 @@ def body(c):
     on = lambda d: (lambda P: np.abs(solid(*P.T) - d) < .004) # only the outer face of such a skin
     for reg in c.get('windows', []): # pane, and the hole for it
         hole = both(reg, less(grow(solid, .02), grow(solid, -.10))); shell = less(shell, hole); add('glass', skin(-.012, grow(reg, .012)), *big, 300, step=.014, keep=on(-.012), by=solid) # a pane is as smooth as the body around it, up to its rim
-        if c.get('frames'): add(c['frames'], trim(.004, less(grow(reg, .014), grow(reg, .001))), *big, 240, step=.009)
+        if c.get('frames'): even = evenly(reg, solid); add(c['frames'], trim(.004, less(grow(even, .019), grow(even, -.001))), *big, 300, step=.0075)
     for mat, reg, deep, n in c.get('set', []): # lamps, grilles: sunk (deep < 0) or standing out
         if deep < 0: shell = less(shell, both(reg, less(grow(solid, .03), grow(solid, deep))))
         add(mat, trim(deep, reg) if deep > 0 else skin(deep + .001, grow(reg, .003)), *big, n, step=.006 if n <= 200 else .009, keep=on(deep + .001) if deep < 0 else None)

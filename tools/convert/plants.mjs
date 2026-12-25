@@ -3,7 +3,7 @@
 import { load } from './vpk.mjs'; import { write, compact } from './hpk.mjs'; import { OWN, rowsOf } from './ownplants.mjs';
 const [, , SRC, OUT] = process.argv, p = load(SRC + '/veg/veg.pack'), ib = p.get('ib'), vb = p.get('vb'), bark = p.meta.bark, S = 20;
 const TREES = ['spruce_edge_a', 'spruce_edge_b', 'spruce_edge_c', 'spruce_deep_a', 'spruce_deep_b', 'spruce_deep_c', 'pine_a', 'pine_b', 'birch_a', 'birch_b', 'birch_c', 'birch_d'], SMALL = ['stick_b', 'leaves_a', 'leaves_b', 'leaves_d'];
-const HARD = { log_a: [1, 3] }; // the other stones and stumps come out of scans: tools/coast/scans.py
+const HARD = { log_a: [1, 2], root_plate_a: [1, 2] }; // the other stones and stumps come out of scans: tools/coast/scans.py
 let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, lin = (c) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4), srgb = (c) => (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055);
 const dv = new DataView(vb.buffer, vb.byteOffset, vb.byteLength), U16 = 65535;
 
