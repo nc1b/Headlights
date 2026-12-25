@@ -5,7 +5,7 @@ import json, math, pathlib, random, sys
 import bpy
 import numpy as np
 from PIL import Image
-OUT = pathlib.Path(sys.argv[1]); LOOK = pathlib.Path(sys.argv[sys.argv.index('--look') + 1]) if '--look' in sys.argv else None; ONLY = next((a[5:].split(',') for a in sys.argv if a.startswith('only=')), None); W, H = 2048, 3840
+OUT = pathlib.Path(sys.argv[1]); LOOK = pathlib.Path(sys.argv[sys.argv.index('--look') + 1]) if '--look' in sys.argv else None; ONLY = next((a[5:].split(',') for a in sys.argv if a.startswith('only=')), None); W, H = 2048, 4096
 ARG = lambda k: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + '=')), None); KEEP = pathlib.Path(ARG('keep')) if ARG('keep') else None; FOLK = {q['name']: q for q in json.loads(pathlib.Path(ARG('folk')).read_text())} if ARG('folk') else {}
 
 class Leaves:
@@ -82,7 +82,7 @@ def person(name, k, n):
     q = FOLK[name]; v = np.array(q['v'], np.float32); f = np.array(q['f']); p, z, sh, uv, up = v[:, :3], v[:, 3].astype(int), v[:, 4], v[:, 5:7], v[:, 7]; c = np.array([q['col'].get(str(i), [.5] * 3) for i in range(16)], np.float32)[z]; on = uv.sum(1) > 0; m = np.isin(z, (1, 2, 3, 4, 5, 6, 9, 10)) & on; t = seen(PIC['clothes'], uv[:, 0], uv[:, 1])[:, :3] ** 2 * 1.6; two = np.where((z == 10)[:, None], q['col']['11'], q['col']['5']); c = np.where(m[:, None], c * t[:, :1] + two * t[:, 1:2] + np.array([.72, .71, .67]) * t[:, 2:3], c); c = np.where(((z < 10) & ~m & (z != 0) & (z != 7))[:, None], c * (.25 + 1.5 * sh[:, None]), c)
     face = q['girl'] * 2 + q['dark']; M = np.array([[.62, .37, .27], [.17, .075, .038], [.62, .37, .27], [.20, .092, .052]][face]); l = seen(PIC['faces'], (face + np.clip(uv[:, 0], .002, .998)) / 4, np.clip(uv[:, 1], .002, .998))[:, :3] ** 2; g = np.clip((l.mean(1) / M.mean())[:, None] * .45 + l / M * .55, .12, 1.7); c = np.where(((z == 0) & on)[:, None], c * g * (.4 + .6 * g), c)
     if q['shorts']: c = np.where(((z == 2) & (up < q['shorts']))[:, None], np.array(q['bare']) * (.8 + .3 * sh[:, None]), c)
-    if q['pose'] == 'lie': p = np.stack([p[:, 0], .87 - p[:, 2], p[:, 1] + .13], 1)
+    if q['pose'] == 'lie': p = np.stack([p[:, 0], .74 - p[:, 2], p[:, 1] + .09], 1)
     a = math.pi - k / n * math.tau; p = np.stack([p[:, 0] * math.cos(a) + p[:, 1] * math.sin(a), -p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a), p[:, 2]], 1); L = Leaves(); L.v = p.tolist(); L.f = f.tolist(); L.corner = c[f].reshape(-1, 3); L.uv = np.stack([uv[:, 0], 1 - (q['cut'] + np.clip(uv[:, 1], .004, .996)) / 10], 1)[f].reshape(-1, 2); L.hair = (z[f] == 7).all(1); return L
 SIZE = {'folk': (8, 100, 208, .95, 1.95), 'walk': (8, 112, 208, 1.10, 1.95), 'sit': (6, 136, 140, 1.36, 1.40), 'lie': (4, 208, 84, 2.08, .84)} # sides, size of the picture, metres
 GREEN = [('palm_tall', 4, 240, 800, 1), ('palm_royal', 4, 420, 736, 1), ('palm_coco', 4, 500, 600, 1), ('palm_low', 2, 256, 176, 0), ('bush_a', 2, 220, 140, 0), ('bush_b', 2, 220, 140, 0), ('bush_c', 2, 220, 140, 0), ('hedge', 2, 256, 116, 0), ('agave', 2, 176, 96, 0), ('bed_a', 2, 220, 80, 0), ('bed_b', 2, 220, 80, 0)] # name, pictures, size of each; 1 = a tree, 2 = somebody. green.py has made the shapes and taken the pictures: they lie in keep=

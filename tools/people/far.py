@@ -1,0 +1,21 @@
+"""A light version of every part of our people (assets/people.bin) for more than a few steps away: about a quarter of the triangles, on corners that are there already, so nothing but numbers is added.      <python with bpy> tools/people/far.py assets/people.bin [share=.26]"""
+import gzip, json, pathlib, struct, sys
+import bpy
+import numpy as np
+from scipy.spatial import cKDTree
+F = pathlib.Path(sys.argv[1]); SHARE = float(next((a[6:] for a in sys.argv if a.startswith('share=')), .26)); d = gzip.decompress(F.read_bytes()); n = struct.unpack_from('<I', d, 4)[0]; head = json.loads(d[8:8 + n]); A, META = head['arrays'], head['meta']; raw = lambda a: np.frombuffer(d, np.uint8, a['bytes'], 8 + n + a['at'])
+S = A['vb']['stride']; vb = np.cumsum(raw(A['vb']).reshape(S, -1), 1, dtype=np.uint8).T.copy(); b = raw(A['ib']).reshape(4, -1).astype(np.uint32); code = b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24; ib = np.zeros(len(code), np.uint32); top = 0
+for i, v in enumerate(code): ib[i] = top - v; top += v == 0
+if 'far' in META: first = min(a for a, c in META['far']); ib = ib[:first] # made once before
+P = vb[:, :6].copy().view('<i2').astype(np.float32) / 32767 * 2.2; UV = vb[:, 20:24].copy().view('<u2').astype(np.float32) / 65535; N = vb[:, 8:11].view(np.int8).astype(np.float32) / 127; out = [ib]; at = len(ib); META['far'] = []; HAIR = {i for v in META['hair'].values() for i in np.ravel(v)}
+for k, (first, count) in enumerate(META['parts']):
+    T = ib[first:first + count].reshape(-1, 3); used, inv = np.unique(T, return_inverse=True); key, same = np.unique(np.round(P[used] * 4000).astype(int), axis=0, return_inverse=True); same = same.ravel(); W = same[inv.reshape(-1, 3)]; W = W[(W[:, 0] != W[:, 1]) & (W[:, 1] != W[:, 2]) & (W[:, 2] != W[:, 0])]; W = W[np.unique(np.sort(W, 1), axis=0, return_index=True)[1]]; V = np.zeros((len(key), 3)); V[same] = P[used]; want = max(60, int(len(T) * SHARE))
+    if len(T) <= 90 or k in HAIR: META['far'].append([first, count]); continue # locks of hair are pictures on small surfaces: with fewer of those they become wires
+    me = bpy.data.meshes.new('m'); me.from_pydata(V.tolist(), [], W.tolist()); me.validate(); o = bpy.data.objects.new('o', me); bpy.context.scene.collection.objects.link(o); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, want / len(W)); m.use_collapse_triangulate = True; e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); q = e.to_mesh(); q.calc_loop_triangles(); co = np.zeros(len(q.vertices) * 3, np.float32); q.vertices.foreach_get('co', co); co = co.reshape(-1, 3); t = np.zeros(len(q.loop_triangles) * 3, np.int32); q.loop_triangles.foreach_get('vertices', t); t = t.reshape(-1, 3); e.to_mesh_clear(); bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
+    a, b_, c = (co[t[:, i]] for i in range(3)); fn = np.cross(b_ - a, c - a); l = np.linalg.norm(fn, axis=1); t, fn = t[l > 1e-10], (fn / (l[:, None] + 1e-12))[l > 1e-10]; mid = co[t].mean(1); near = cKDTree(np.concatenate([P[used] * 1., N[used] * .012], 1)); _, middle = cKDTree(P[used]).query(mid); u0 = UV[used][middle]
+    J = np.zeros_like(t) # every corner becomes one that exists, on the right side of a seam in the picture
+    for i in range(3): dist, j = near.query(np.concatenate([co[t[:, i]], fn * .012], 1), k=6); far = np.abs(UV[used][j] - u0[:, None]).max(2); J[:, i] = used[j[np.arange(len(j)), np.argmin(dist + far * .10, 1)]]
+    J = J[(J[:, 0] != J[:, 1]) & (J[:, 1] != J[:, 2]) & (J[:, 2] != J[:, 0])]; out.append(J.ravel().astype(np.uint32)); META['far'].append([at, J.size]); at += J.size
+I = np.concatenate(out); top = 0; code = np.zeros(len(I), np.uint32)
+for i, v in enumerate(I): code[i] = top - v; top += v == top
+e = code.astype('<u4').view(np.uint8).reshape(-1, 4).T.tobytes(); v = np.diff(vb.astype(np.int16), axis=0, prepend=np.zeros((1, S), np.int16)).astype(np.uint8).T.tobytes(); A['vb'].update(at=0, bytes=len(v)); A['ib'].update(at=len(v), bytes=len(e)); h = json.dumps(head, separators=(',', ':')).encode(); F.write_bytes(gzip.compress(b'HPK1' + struct.pack('<I', len(h)) + h + v + e, 9, mtime=0)); print(F, F.stat().st_size // 1024, 'kB;', sum(c for _, c in META['parts']) // 3, '->', sum(c for _, c in META['far']) // 3, 'triangles')

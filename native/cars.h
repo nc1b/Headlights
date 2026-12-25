@@ -119,7 +119,7 @@ static void drawReal(Vao *v, u32 first, u32 count, const float *u, const u32 *te
 
 // ---- the dark patch below a car, and lamps that shine at the eye
 static float blotK;
-INL C4 pixBlot(const f4 *a, f4 w, int x, int y, i4 *m, const Slope *s) { f4 X, Y, Z; (void)s; (void)m; placeOf(x, y, w, &X, &Y, &Z); f4 qx = vmax(abs4(a[0]) - .80f, S(0)) * 1.4f, qy = vmax(abs4(a[1]) - .90f, S(0)) * 2.6f; return (C4){ S(0), S(0), S(0), exp4(-(qx * qx + qy * qy) * 9.f - fogOf(root(X * X + Y * Y + Z * Z), Z)) * .88f * blotK }; }
+INL C4 pixBlot(const f4 *a, f4 w, int x, int y, i4 *m, const Slope *s) { f4 X, Y, Z; (void)s; (void)m; placeOf(x, y, w, &X, &Y, &Z); f4 qx = vmax(abs4(a[0]) - .80f, S(0)) * 1.4f, qy = vmax(abs4(a[1]) - .90f, S(0)) * 2.6f; const f4 far = blotK < 0 ? (a[0] * a[0] + a[1] * a[1]) * 2.4f : (qx * qx + qy * qy) * 9.f; return (C4){ S(0), S(0), S(0), exp4(-far - fogOf(root(X * X + Y * Y + Z * Z), Z)) * .88f * abs1(blotK) }; }
 PAINTER(triBlot, pixBlot, 2, 1, DARKEN)
 static void drawBlot(const float *u) { const float *M = u, *z = u + 16; blotK = z[2]; f4 qx = (f4){ -1.45f, 1.45f, 1.45f, -1.45f }, qy = (f4){ -1.45f, -1.45f, 1.45f, 1.45f }, x = qx * z[0], y = z[3] + qy * z[1]; useOwn(0); useOwn(1); st(VA[0], qx); st(VA[1], qy); corner4(0, x * M[0] + y * M[4] + .02f * M[8] + M[12], x * M[1] + y * M[5] + .02f * M[9] + M[13], vmax(x * M[2] + y * M[6] + .02f * M[10] + M[14], S(waterAt + .01f))); st(VZ, ld(VZ) * 1.055f); tri(triBlot, 2, 0, 0, 1, 2); tri(triBlot, 2, 0, 0, 2, 3); }
 static float tintC[4];

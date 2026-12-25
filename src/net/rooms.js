@@ -3,9 +3,9 @@
 import { Lookup, ICE, guestId, roomId, packInvite, unpackInvite } from './lookup.js';
 import { clean6 } from '../world/code.js';
 import { cleanCar, cleanPerson } from '../game/looks.js';
-export const MOST = 20, VERSION = 3;
+export const MOST = 20, VERSION = 4;
 /** What guests may say to everybody; what they may ask of the host; what only the host says. */
-const PASSED = new Set(['look', 'say', 'pin', 'fell', 'blow', 'whole', 'shot']), ASKED = new Set(['lead', 'can', 'line', 'hit', 'down', 'seat']), SAID = new Set(['rules', 'round', 'state', 'hurt', 'over', 'seats', 'mon']);
+const PASSED = new Set(['look', 'say', 'pin', 'fell', 'blow', 'whole', 'shot', 'foot', 'swap']), ASKED = new Set(['lead', 'can', 'line', 'hit', 'down', 'seat']), SAID = new Set(['rules', 'round', 'state', 'hurt', 'over', 'seats', 'mon']);
 const dice = (n) => [...crypto.getRandomValues(new Uint32Array(n))].map((x) => x % 10).join('');
 
 export class Rooms {

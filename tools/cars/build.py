@@ -63,6 +63,21 @@ def thin(P, T, want):
     co = np.zeros(len(q.vertices) * 3, np.float32); q.vertices.foreach_get('co', co); t = np.zeros(len(q.loop_triangles) * 3, np.int32); q.loop_triangles.foreach_get('vertices', t); e.to_mesh_clear(); bpy.data.objects.remove(o); bpy.data.meshes.remove(m); return co.reshape(-1, 3).astype(float), t.reshape(-1, 3)
 
 
+def slim(P, T, want, off):
+    """thin(), but nothing may stretch across an opening: a frame is a ring, and when too few triangles are left for it, one of them ends up right across the window. Every new one is compared with the surface it came from; then it takes more of them, and what is still wrong goes."""
+    if len(T) <= want or not len(T): return thin(P, T, want)
+    tree = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(map(int, t)) for t in T])
+    for go in range(6):
+        Q, R = thin(P, T, want)
+        if not len(R): return Q, R
+        a, b, c = (Q[R[:, k]] for k in range(3)); wrong = np.zeros(len(R), bool)
+        for m in ((a + b + c) / 3, (a + b) / 2, (b + c) / 2, (c + a) / 2): wrong |= np.array([(tree.find_nearest(Vector(p))[3] or 0) > off for p in m])
+        if not wrong.any(): return Q, R
+        want = int(want * 1.5) + 8
+        if want >= len(T): return P, T
+    return Q, R[~wrong]
+
+
 def corners(P, T, f, mats): # normals from the formula, taken a little inside each triangle, so that edges stay sharp; corners that agree become one
     if not len(T): return [np.zeros((0, 3))] * 2 + [np.zeros(0, int), np.zeros((0, 3), int)]
     a, b, c = (P[T[:, k]] for k in range(3)); fn = np.cross(b - a, c - a); fn /= np.linalg.norm(fn, axis=1)[:, None] + 1e-12; mid = (a + b + c) / 3; key, out_p, out_n, out_m = {}, [], [], []; ix = np.zeros((len(T), 3), int)
@@ -92,7 +107,7 @@ def make(c, look=None):
     for p in parts:
         t1 = time.time(); P, T = mesh(p.f, p.lo, p.hi, p.step, p.mirror, p.keep); print(f'   {p.mat:<8} {len(T):>7} {time.time() - t1:.1f} s', flush=True) if time.time() - t1 > 1.5 else None
         if not len(T): print('   nothing left of a', p.mat); continue
-        big_ = len(P) >= 60000; P, T = thin(P, T, max(p.tris, 60))
+        big_ = len(P) >= 60000; P, T = thin(P, T, max(p.tris, 60)) if p.mat == 'paint' else slim(P, T, max(p.tris, 60), .010)
         if big_: mid = np.abs(P[:, 0]) < 1e-6; P = snap(p.f, P, p.step); P[mid & p.mirror, 0] = 0
         a, b, d = (P[T[:, k]] for k in range(3)); fn = np.cross(b - a, d - a); ar = np.linalg.norm(fn, axis=1); T, fn, ar = T[ar > 1e-9], fn[ar > 1e-9], ar[ar > 1e-9]; fn = fn / ar[:, None]; mid = P[T].mean(1); g = gradient(p.f, mid); flip = (g * fn).sum(1) < -.2; T[flip] = T[flip][:, ::-1]; fn[flip] *= -1
         m = np.full(len(T), M[p.mat]); done = np.zeros(len(T), bool)
@@ -127,7 +142,7 @@ def far(o, share, near=None): # farther away: fewer triangles, small things go. 
             if want < floor:
                 if not near and not lamp and size[1] < .16: continue # a bar or a strip: better nothing than a blade
                 want = min(len(w), floor)
-            Q, R = thin(P, w, want); out = (.006 if near else .016) if lamp or name in ('turn', 'white', 'sign') else 0 # the paint around it is coarser now: a lamp must not drown in it
+            Q, R = thin(P, w, want) if name in ('paint', 'inside', 'under') else slim(P, w, want, .018 if near else .040); out = (.006 if near else .016) if lamp or name in ('turn', 'white', 'sign') else 0 # the paint around it is coarser now: a lamp must not drown in it
             if not len(R): continue
             a, b, c = (Q[R[:, k]] for k in range(3)); fn = np.cross(b - a, c - a); l = np.linalg.norm(fn, axis=1); R, fn = R[l > 1e-9], (fn / (l[:, None] + 1e-12))[l > 1e-9]
             if not len(R): continue
