@@ -1,0 +1,8 @@
+// The drawing engine starts every scene at the beginning of its memory (wipe() in native/engine.c). Whatever points into that memory has to be forgotten there. Once one pointer was not: it was given back later, when its place already belonged to somebody else, and the tab died soon after.      node test/engine.mjs
+import fs from 'node:fs'; import { ok, finish } from './kit.mjs';
+const dir = new URL('../native/', import.meta.url), src = fs.readdirSync(dir).filter((f) => /\.h$/.test(f) || f === 'engine.c').map((f) => [f, fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')]), all = src.map(([, s]) => s).join('\n'), main = src.find(([f]) => f === 'engine.c')[1], i = main.indexOf('OUT void wipe(void)'), wipe = main.slice(i, main.indexOf('\n}', i)), bases = new Map();
+for (const [f, s] of src) for (const m of s.matchAll(/([A-Za-z_]\w*)((?:(?:->|\.)\w+|\[[^\]]*\])*)\s*=\s*(?:\([^()]*\)\s*)?(?:take|zero)\(/g)) bases.set(m[1], f);
+const statics = [...bases].filter(([n]) => new RegExp(`static (?!inline)[^;{}()]*\\*\\s*(?:restrict )?${n}\\b\\s*[;,=\\[]`).test(all)), known = (n) => new RegExp(`(?<![\\w])${n}(?!\\w)`).test(wipe);
+const setup = /static void rasterInit\(void\) \{([^\n]*)\}/.exec(all)?.[1] ?? ''; // these are made anew with the first list, because wipe() says ready = 0
+const missed = statics.filter(([n]) => !known(n) && !new RegExp(`\\b${n}\\b`).test(setup)); ok('a new scene forgets every pointer of the last one', statics.length > 14 && /ready = 0/.test(wipe) && !missed.length, missed.length ? missed.map(([n, f]) => `${n} (${f})`).join(', ') : `${statics.length} of them: ${statics.map(([n]) => n).join(' ')}`);
+finish();
