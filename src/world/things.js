@@ -26,7 +26,9 @@ const WHITE = [222, 220, 212], GREYMETAL = [120, 122, 126], DARK = [34, 34, 36],
 export class SignSheet {
   constructor(w = 1024, h = 1536) { this.w = w; this.h = h; this.jobs = []; this.x = this.y = this.row = 0; }
   cell(w, h, draw) { if (this.x + w > this.w) { this.x = 0; this.y += this.row; this.row = 0; } const x = this.x, y = this.y; this.x += w; this.row = Math.max(this.row, h); if (y + h > this.h) return [0, 0, .01, .01]; this.jobs.push([x, y, w, h, draw]); const s = this.w, t = this.h, e = 1; return [(x + e) / s, (y + e) / t, (x + w - e) / s, (y + h - e) / t]; }
-  paint(make) { const c = make(this.w, this.h), g = c.getContext('2d'); for (const [x, y, w, h, f] of this.jobs) { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(g, w, h); g.restore(); } return c; }
+  /** How much of its height is taken: only that much is painted (gl/things.js moves the places on it accordingly). */
+  get used() { return Math.min(this.h, Math.ceil((this.y + this.row) / 64) * 64); }
+  paint(make) { const c = make(this.w, this.used), g = c.getContext('2d'); for (const [x, y, w, h, f] of this.jobs) { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(g, w, h); g.restore(); } return c; }
 }
 const FONT = 'Overpass, "Arial Narrow", Arial, sans-serif', words = (g, t, x, y, size, most, col, weight = 800) => { g.font = `${weight} ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; const w = g.measureText(t).width; g.save(); g.translate(x, y + size * .05); if (w > most) g.scale(most / w, 1); g.fillText(t, 0, 0); g.restore(); };
 const chevron = (right) => (g, w, h) => { g.fillStyle = '#f2b90f'; g.fillRect(0, 0, w, h); g.fillStyle = '#101010'; g.save(); if (!right) { g.translate(w, 0); g.scale(-1, 1); } for (const o of [.12, .5]) { g.beginPath(); g.moveTo(w * o, h * .1); g.lineTo(w * (o + .2), h * .1); g.lineTo(w * (o + .38), h * .5); g.lineTo(w * (o + .2), h * .9); g.lineTo(w * o, h * .9); g.lineTo(w * (o + .18), h * .5); g.fill(); } g.restore(); };
