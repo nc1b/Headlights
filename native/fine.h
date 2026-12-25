@@ -49,9 +49,6 @@ enum { RIM = 64, LOOKS = 8, MOVERS = 200, WIDEST = 4112 };
 #define RUSH 1.f
 
 #endif
-#ifndef PRIOR
-#define PRIOR .8f /* a place that remembers less than this takes what lies around it in the coarse picture as well */
-#endif
 #ifndef KEEN
 #define KEEN .7f
 #endif
@@ -60,6 +57,18 @@ enum { RIM = 64, LOOKS = 8, MOVERS = 200, WIDEST = 4112 };
 #endif
 #ifndef DOUBT
 #define DOUBT 400.f
+#endif
+#ifndef SOFTN
+#define SOFTN 2.f /* up to so many remembered points a new one goes in softly: in quick motion the coarse grid would be seen along every edge */
+#endif
+#ifndef HARDN
+#define HARDN 5.f /* and from so many on as it is */
+#endif
+#ifndef SOFTW
+#define SOFTW 2.5f
+#endif
+#ifndef SOFTK
+#define SOFTK 1.f /* how many hard ones a soft one is worth afterwards */
 #endif
 typedef struct { float R[3], U[3], D[3], eye[3], th, tv, time; u32 n; } Look; // where one looked from
 typedef struct { u32 *px; u32 room, n; int x0, x1, wide, high; } Past; // a fine picture, or our columns of it: which number it had, columns, size of the whole
@@ -70,7 +79,7 @@ static Look looks[LOOKS]; static const Look *lastLook; /* from where the last pi
 static float *ZP; static u32 zbRoom, zpRoom; static struct { int w, h, x0, st, nextW, nextH, nextX0, nextSt; float jx, jy, nextJx, nextJy; } Before; // how far everything was in the last coarse picture, and how that lay
 static Mover movers[2][MOVERS]; static int moversN[2], moversAt; static u8 taken[MOVERS];
 static h8 cubicX[33][2], cubicY[33][4], cubicL[33][4]; static int cubicOk;
-static int fineAt[WIDEST]; static float fineD[WIDEST], fineW[WIDEST];
+static int fineAt[WIDEST], fineBy[WIDEST]; static float fineD[WIDEST], fineW[WIDEST];
 static float rowZ[WIDEST], rowX[WIDEST], rowY[WIDEST]; static int rowI[WIDEST], rowB[WIDEST]; static u32 rowLo[WIDEST], rowHi[WIDEST];
 
 static float halton(u32 i, u32 b) { float f = 1, r = 0; for (; i; i /= b) { f /= b; r += f * (i % b); } return r; }
@@ -113,13 +122,13 @@ static void rowsOf(int j) {
 }
 /** Sixteen points around a place, weighed so that the picture stays as sharp as it was, however often it is moved. The colour lies in the lower half. */
 INL h8 cubicAt(const u32 *p, int wide, int fx, int fy) {
-  const h8 u = cubicX[fx][0], v = cubicX[fx][1], *w = cubicY[fy]; const b16 a = ldb(p), b = ldb(p + wide), c = ldb(p + wide * 2), d = ldb(p + wide * 3); const h8 s = partB(lowB(a) * u + highB(a) * v, w[0]) + partB(lowB(b) * u + highB(b) * v, w[1]) + partB(lowB(c) * u + highB(c) * v, w[2]) + partB(lowB(d) * u + highB(d) * v, w[3]); return (s + __builtin_shufflevector(s, s, 4, 5, 6, 7, 4, 5, 6, 7) + 32) >> 6;
+  const h8 u = cubicX[fx][0], v = cubicX[fx][1], *w = cubicY[fy]; const b16 a = ldb(p), b = ldb(p + wide), c = ldb(p + wide * 2), d = ldb(p + wide * 3); const h8 s = partB(lowB(a) * u + highB(a) * v, w[0]) + partB(lowB(b) * u + highB(b) * v, w[1]) + partB(lowB(c) * u + highB(c) * v, w[2]) + partB(lowB(d) * u + highB(d) * v, w[3]); return ((s >> 1) + (__builtin_shufflevector(s, s, 4, 5, 6, 7, 4, 5, 6, 7) >> 1) + 16) >> 5; /* halves: beside very bright places the sum would not fit, and white would turn black */
 }
 /** The same where part of the sixteen is missing: the last column or row that there is stands in for them. */
 static h8 cubicEdge(const Past *q, int stride, int ix, int iy, int fx, int fy) { u32 t[16]; for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) t[j * 4 + i] = q->px[imin(imax(iy - 1 + j, 0), q->high - 1) * stride + imin(imax(ix - 1 + i, q->x0), q->x1 - 1) - q->x0]; return cubicAt(t, 4, fx, fy); }
 INL int strideOf(const Past *q) { return (q->x1 - q->x0 + 3) & ~3; }
 static const Past *rimOf(int side, const Look **look) { const Past *best = 0; for (int k = 0; k < 2; k++) { const Past *q = &rim[side][k]; if (!q->n || q->n >= Fine.n || Fine.n - q->n > LOOKS - 2 || q->high != Fine.H || q->wide != Fine.W || (best && q->n < best->n)) continue; const Look *l = &looks[q->n % LOOKS]; if (l->n != q->n) continue; best = q; *look = l; } return best; }
-static float eX[WIDEST], eY[WIDEST], eXd[WIDEST], eYd[WIDEST], eN[WIDEST]; static u32 eL[WIDEST], eH[WIDEST], eC[WIDEST]; // one line of the coarse picture, spread out to the width of the fine one
+static u32 eS[3][WIDEST]; static int eSof[3]; /* lines of the coarse picture, blended from left to right, and which ones */ static float eX[WIDEST], eY[WIDEST], eXd[WIDEST], eYd[WIDEST], eN[WIDEST]; static u32 eL[WIDEST], eH[WIDEST], eC[WIDEST]; // one line of the coarse picture, spread out to the width of the fine one
 static float lineX[WIDEST], lineY[WIDEST], lineN[WIDEST]; static u32 lineH[WIDEST]; static int lineF[WIDEST]; static u8 lineK[WIDEST / 4 + 1]; // one line of the fine picture on its way
 static float rowN[WIDEST], rowMx[WIDEST], rowMy[WIDEST], rowXx[WIDEST], rowXy[WIDEST], rowYx[WIDEST], rowYy[WIDEST]; static s16 speck[16][272]; static int specks; static Way ways[MOVERS + 1];
 /** Where was it? For four points at X (of the fine picture), Y, so near (z = 1 / distance), of whose motion mw tells. */
@@ -144,6 +153,23 @@ INL b16 cubic4(const u32 *p, int wide, int fx, int fy) {
   const h8 AB = NEXT(A, B), BC = NEXT(B, C), CD = NEXT(C, D); return packB((A * v[0] + AB * v[1] + B * v[2] + BC * v[3] + half) >> 6, (B * v[0] + BC * v[1] + C * v[2] + CD * v[3] + half) >> 6);
 }
 #define PAIR(a, b) __builtin_shufflevector(a, b, 0, 1, 2, 3, 8, 9, 10, 11)
+/** Stairs made straight: where light and dark meet along a slanted line, the coarse picture has steps. How long is this step, and where on it are we? So much of the neighbour across the line belongs in here. (After FXAA by Timothy Lottes.) */
+enum { STEPS_ = 9 }; static u8 *grey; static u32 greyRoom; static int greyOk, houses; // houses: some are in this picture; woods have no straight lines
+static void greyMake(void) { const u32 n = (u32)ST * H; if (n > greyRoom) { give(grey); greyRoom = n; grey = take(n + 64); } for (u32 i = 0; i < n; i += 4) { const u4 p = (u4)ldi(FB + i), v = ((p & 255) + ((p >> 7) & 510) + ((p >> 16) & 255)) >> 2; const b16 q = (b16)v, o = __builtin_shufflevector(q, q, 0, 4, 8, 12, 0, 4, 8, 12, 0, 4, 8, 12, 0, 4, 8, 12); *(u32 *)(grey + i) = ((u4)o)[0]; } greyOk = 1; }
+static u32 straight(int x, int y) {
+  const u8 *g = grey + y * ST + x; const int s = ST, M = g[0], N = g[-s], S_ = g[s], W_ = g[-1], E = g[1], NW = g[-s - 1], NE = g[-s + 1], SW = g[s - 1], SE = g[s + 1]; const int flat = __builtin_abs(N + S_ - 2 * M) * 2 + __builtin_abs(NE + SE - 2 * E) + __builtin_abs(NW + SW - 2 * W_), tall = __builtin_abs(E + W_ - 2 * M) * 2 + __builtin_abs(NE + NW - 2 * N) + __builtin_abs(SE + SW - 2 * S_), level = flat >= tall; // a line that runs from left to right, or from top to bottom?
+  const int a = level ? N : W_, b = level ? S_ : E, da = __builtin_abs(a - M), db = __builtin_abs(b - M), one = da >= db, up_ = level ? s : 1, on = level ? 1 : s, to = one ? -up_ : up_, d = one ? da : db, mid = (one ? a : b) + M, lim = d >> 1; if (d < 8) return FB[y * ST + x];
+  const int most0 = level ? x : y, most1 = level ? ST - 1 - x : H - 1 - y; int p = 1, q = 1, e0 = 0, e1 = 0; for (; p <= STEPS_ && p <= most0; p++) { e0 = g[-p * on] + g[-p * on + to] - mid; if (__builtin_abs(e0) >= lim) break; } for (; q <= STEPS_ && q <= most1; q++) { e1 = g[q * on] + g[q * on + to] - mid; if (__builtin_abs(e1) >= lim) break; }
+  const int near = p < q ? p : q, end = p < q ? e0 : e1; int k = 0; if ((M * 2 - mid < 0) != (end < 0)) k = 64 - 128 * near / (p + q); if (k <= 0) return FB[y * ST + x];
+  const u32 A = FB[y * ST + x], B = FB[y * ST + x + to]; const u32 rb = ((A & 0xff00ff) * (128 - k) + (B & 0xff00ff) * k) >> 7 & 0xff00ff, gg = ((A >> 8 & 255) * (128 - k) + (B >> 8 & 255) * k) >> 7; return (A & 0xff000000) | rb | gg << 8;
+}
+static const u32 *straightRow(int j) {
+  static u32 o[WIDEST]; const u32 *c = FB + j * ST; if (!houses || j < 1 || j > H - 2) return c; memcpy(o, c, ST * 4); if (!greyOk) greyMake(); const u8 *g = grey + j * ST; const b16 least = (b16)I(0x20202020); for (int x = 1; x + 1 < ST; x += 16) { const b16 m = (b16)ldi(g + x), n = (b16)ldi(g + x - ST), s = (b16)ldi(g + x + ST), w = (b16)ldi(g + x - 1), e = (b16)ldi(g + x + 1), hi = hiB(hiB(hiB(n, s), hiB(w, e)), m), lo = loB(loB(loB(n, s), loB(w, e)), m), over = lessB(lessB(hi, lo), hiB(least, (b16)(((u4)hi >> 3) & 0x1f1f1f1f))); if (!any((i4)over)) continue; for (int k = 0; k < 16 && x + k + 1 < ST; k++) if (over[k]) o[x + k] = straight(x + k, j); } return o;
+}
+/** Line j of the coarse picture, blended to the width of the fine one. */
+static const u32 *softRow(int j, int OS) {
+  const int k = j % 3; u32 *o = eS[k]; if (eSof[k] == j) return o; eSof[k] = j; const u32 *c = straightRow(j); for (int x = 0; x < OS; x += 4) { const int *i = fineAt + x; const f4 du = ld(fineD + x); const i4 a = ldi(i), b = ldi(fineBy + x), f = ri(abs4(du) * 128.f); const b16 A = (b16)(i4){ (int)c[a[0]], (int)c[a[1]], (int)c[a[2]], (int)c[a[3]] }, B = (b16)(i4){ (int)c[b[0]], (int)c[b[1]], (int)c[b[2]], (int)c[b[3]] }; const h8 F = (h8)f, f0 = __builtin_shufflevector(F, F, 0, 0, 0, 0, 2, 2, 2, 2), f1 = __builtin_shufflevector(F, F, 4, 4, 4, 4, 6, 6, 6, 6), a0 = lowB(A), a1 = highB(A); sti(o + x, (i4)packB(a0 + (((lowB(B) - a0) * f0) >> 7), a1 + (((highB(B) - a1) * f1) >> 7))); } return o;
+}
 /** The coarse picture is done: on with it to the fine one. */
 OUT void fine(void) {
   if (!Fine.W) return; const int ow = Fine.x1 - Fine.x0, OH = Fine.H, OS = (ow + 3) & ~3; const u32 room = (u32)OS * OH * 4 + 64; if (ow <= 0 || OS + 4 > WIDEST || ST + 8 > WIDEST) return; Past *was = &own[ownAt], *now = &own[ownAt ^ 1]; if (!specks) speckInit();
@@ -151,8 +177,8 @@ OUT void fine(void) {
   const Look *l = &looks[Fine.n % LOOKS], *p = &looks[was->n % LOOKS], *rl[2] = { 0, 0 }; const float ex = l->eye[0] - p->eye[0], ey = l->eye[1] - p->eye[1], ez = l->eye[2] - p->eye[2]; const int old = was->n && Fine.cut != 1 && was->high == OH && was->wide == Fine.W && p->n == was->n && ex * ex + ey * ey + ez * ez < 64.f && l->D[0] * p->D[0] + l->D[1] * p->D[1] + l->D[2] * p->D[2] > .5f;
   Way side[2]; const Past *rims[2] = { 0, 0 }; if (old) { wayStill(&ways[0], l, p); for (int i = 0; i < moversN[moversAt]; i++) if (movers[moversAt][i].from >= 0) wayMoving(&ways[i + 1], l, p, &movers[moversAt][i]); for (int s = 0; s < 2; s++) { rims[s] = rimOf(s, &rl[s]); if (rims[s]) wayStill(&side[s], l, rl[s]); } }
   const float sx = (float)W / Fine.W, sy = (float)H / OH, gx = Fine.W / (float)W * PEAK, gy = OH / (float)H * PEAK; /* how quickly a point counts less the farther it is from the middle of the place */
-  for (int x = 0; x < OS; x += 4) { const f4 v = (S(Fine.x0 + x + .5f) + RAMP) * sx + (Fine.jx - X0); const i4 i = ri(vmin(vmax(fl4(v), S(0)), S(ST - 1))); const f4 d = vmin(vmax(v - CV(i) - .5f, S(-.5f)), S(.5f)), e = d * gx; sti(fineAt + x, i); st(fineD + x, d); st(fineW + x, vmax(exp4(-e * e), S(.004f))); }
-  int at = -1; const int ws = strideOf(was), wx0 = was->x0, wx1 = was->x1; const f4 left = S(wx0 + 1.f), right = S(wx1 - 6.f), under = S(OH - 2.f), one = S(1.f), prior = S(PRIOR), keep = S(MOSTN / 255.f), kept = S(255.f / MOSTN);
+  for (int x = 0; x < OS; x += 4) { const f4 v = (S(Fine.x0 + x + .5f) + RAMP) * sx + (Fine.jx - X0); const i4 i = ri(vmin(vmax(fl4(v), S(0)), S(ST - 1))); const f4 d = vmin(vmax(v - CV(i) - .5f, S(-.5f)), S(.5f)), e = d * gx; sti(fineAt + x, i); sti(fineBy + x, ri(vmin(vmax(CV(i) + sel(d < 0.f, S(-1), S(1)), S(0)), S(ST - 1)))); st(fineD + x, d); st(fineW + x, vmax(exp4(-e * e), S(.004f))); }
+  eSof[0] = eSof[1] = eSof[2] = -1; greyOk = 0; int at = -1; const int ws = strideOf(was), wx0 = was->x0, wx1 = was->x1; const f4 left = S(wx0 + 1.f), right = S(wx1 - 6.f), under = S(OH - 2.f), one = S(1.f), keep = S(MOSTN / 255.f), kept = S(255.f / MOSTN);
   for (int oy = 0; oy < OH; oy++) {
     const float V = (oy + .5f) * sy + Fine.jy; const int j = imin(imax((int)floor1(V), 0), H - 1); const float dv = clampf(V - j - .5f, -.5f, .5f), wy = exp1(-dv * gy * dv * gy), Y = oy + .5f; const u32 *cur = FB + j * ST;
     if (j != at) { at = j; rowsOf(j); if (old) rowKeeps(j); for (int x = 0; x < OS; x += 4) { const int *i = fineAt + x; const int a = i[0], b = i[1], c = i[2], d = i[3]; const f4 du = ld(fineD + x), X = S(Fine.x0 + x) + RAMP; if (old) { st(eX + x, X + (f4){ rowMx[a], rowMx[b], rowMx[c], rowMx[d] } + (f4){ rowXx[a], rowXx[b], rowXx[c], rowXx[d] } * du); st(eY + x, (f4){ rowMy[a], rowMy[b], rowMy[c], rowMy[d] } + (f4){ rowXy[a], rowXy[b], rowXy[c], rowXy[d] } * du); st(eXd + x, (f4){ rowYx[a], rowYx[b], rowYx[c], rowYx[d] }); st(eYd + x, (f4){ rowYy[a], rowYy[b], rowYy[c], rowYy[d] }); } st(eN + x, (f4){ rowN[a], rowN[b], rowN[c], rowN[d] }); sti(eL + x, (i4){ (int)rowLo[a], (int)rowLo[b], (int)rowLo[c], (int)rowLo[d] }); sti(eH + x, (i4){ (int)rowHi[a], (int)rowHi[b], (int)rowHi[c], (int)rowHi[d] }); sti(eC + x, (i4){ (int)cur[a], (int)cur[b], (int)cur[c], (int)cur[d] }); } }
@@ -173,12 +199,14 @@ OUT void fine(void) {
 #endif
       for (int ox = 0; ox < ow; ox += 4) { const b16 h = ldb(lineH + ox), c = loB(hiB(h, ldb(eL + ox)), ldb(eH + ox)); const i4 off = (i4)(lessB(h, c) | lessB(c, h)); /* never beyond the colours that are around here now; and if it was, something has changed: then what we remember counts less */ st(lineN + ox, vmin(CV((i4)((u4)h >> 24)) * keep, ld(eN + ox)) * vmax(one - CV((off & 255) + ((off >> 8) & 255) + ((off >> 16) & 255)) * (1.f / DOUBT), S(0))); sti(lineH + ox, (i4)c); }
     } else { memcpy(lineH, eC, ow * 4); memset(lineN, 0, ow * 4 + 16); }
-    for (int ox = 0; ox < ow; ox += 4) { const f4 n = ld(lineN + ox); if (all(n >= prior)) continue; // little is known of this place yet: what lies around it, softly
-      const b16 h = ldb(lineH + ox); const int *ix = fineAt + ox; const f4 du = ld(fineD + ox), k = vmin(n * (1.f / PRIOR), one); h8 q[4]; const int fv = (int)(abs1(dv) * 128.f); for (int i = 0; i < 4; i++) { const int a = ix[i], b = imin(imax(a + (du[i] < 0 ? -1 : 1), 0), ST - 1), fu = (int)(abs1(du[i]) * 128.f), kk = (int)(k[i] * 128.f); const h8 A = lowB((b16)(i4){ (int)cur[a], (int)cur2[a], 0, 0 }), B = lowB((b16)(i4){ (int)cur[b], (int)cur2[b], 0, 0 }), m = (A * (s16)(128 - fu) + B * (s16)fu) >> 7, t = __builtin_shufflevector(m, m, 4, 5, 6, 7, 4, 5, 6, 7), s = (m * (s16)(128 - fv) + t * (s16)fv) >> 7; const h8 o = i < 2 ? lowB(h) : highB(h), g = i & 1 ? __builtin_shufflevector(o, o, 4, 5, 6, 7, 4, 5, 6, 7) : o; q[i] = (s * (s16)(128 - kk) + g * (s16)kk) >> 7; }
-      sti(lineH + ox, (i4)packB(PAIR(q[0], q[1]), PAIR(q[2], q[3]))); st(lineN + ox, vmax(n, prior)); }
+
+    const u32 *s0 = 0, *s1 = 0; const h8 vv = (h8){ 1, 1, 1, 1, 1, 1, 1, 1 } * (s16)(abs1(dv) * 128.f);
     for (int ox = 0; ox < ow; ox += 4) {
-      const f4 w = vmax(ld(fineW + ox) * wy, S(.004f)), m = ld(lineN + ox) + w; const b16 cc = ldb(eC + ox), h = ldb(lineH + ox); const h8 a = (h8)ri(w / m * 127.f), a0 = __builtin_shufflevector(a, a, 0, 0, 0, 0, 2, 2, 2, 2), a1 = __builtin_shufflevector(a, a, 4, 4, 4, 4, 6, 6, 6, 6), h0 = lowB(h), h1 = highB(h); const s16 *g = noise + ((ox & 31) << 2);
-      const h8 o0 = h0 + (((lowB(cc) - h0) * a0 + (h8)ldi(g)) >> 7), o1 = h1 + (((highB(cc) - h1) * a1 + (h8)ldi(g + 8)) >> 7); sti(out + ox, ((i4)packB(o0, o1) & 0xffffff) | (ri(vmin(m, S(MOSTN)) * kept) << 24));
+      f4 w = vmax(ld(fineW + ox) * wy, S(.004f)); const f4 nn = ld(lineN + ox); b16 cc = ldb(eC + ox); const b16 h = ldb(lineH + ox);
+      f4 more_ = w; if (any(nn < HARDN)) { const f4 t = sat4((HARDN - nn) * (1.f / (HARDN - SOFTN))); { 
+        if (!s0) { s0 = softRow(j, OS); s1 = softRow(imin(imax(j + (dv < 0 ? -1 : 1), 0), H - 1), OS); } const b16 A = ldb(s0 + ox), B = ldb(s1 + ox); const h8 a0 = lowB(A), a1 = highB(A), b0 = a0 + (((lowB(B) - a0) * vv) >> 7), b1 = a1 + (((highB(B) - a1) * vv) >> 7), F = (h8)ri(t * 127.f), f0 = __builtin_shufflevector(F, F, 0, 0, 0, 0, 2, 2, 2, 2), f1 = __builtin_shufflevector(F, F, 4, 4, 4, 4, 6, 6, 6, 6), c0 = lowB(cc), c1 = highB(cc); cc = packB(c0 + (((b0 - c0) * f0) >> 7), c1 + (((b1 - c1) * f1) >> 7)); more_ = w + (SOFTK - w) * t; w += (SOFTW - w) * t; } }
+      const f4 m = nn + w; const h8 a = (h8)ri(w / m * 127.f), a0 = __builtin_shufflevector(a, a, 0, 0, 0, 0, 2, 2, 2, 2), a1 = __builtin_shufflevector(a, a, 4, 4, 4, 4, 6, 6, 6, 6), h0 = lowB(h), h1 = highB(h); const s16 *g = noise + ((ox & 31) << 2);
+      const h8 o0 = h0 + (((lowB(cc) - h0) * a0 + (h8)ldi(g)) >> 7), o1 = h1 + (((highB(cc) - h1) * a1 + (h8)ldi(g + 8)) >> 7); sti(out + ox, ((i4)packB(o0, o1) & 0xffffff) | (ri(vmin(nn + more_, S(MOSTN)) * kept) << 24));
     }
   }
   ownAt ^= 1; const b16 solid = (b16)(i4)I((int)0xff000000), zero_ = (b16)I(0), eps = (b16)I(0x00060606); const int much = sharpen; // what goes to the screen is a trace sharper, but never beyond its neighbours

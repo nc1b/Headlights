@@ -13,7 +13,7 @@ static void rasterInit(void) { float **l[] = { &VR, &VU, &VW, &VX, &VY, &VZ }; f
 typedef struct { float dx[MOSTA], dy[MOSTA], zx, zy; } Slope; // how everything changes from pixel to pixel
 typedef C4 (*PixFn)(const f4 *a, f4 w, int x, int y, i4 *m, const Slope *s);
 typedef void (*TriFn)(int, int, int);
-enum { SOLID, EDGE, OVER, ADD, DARKEN, WET }; // WET: like SOLID, and a mark that this place mirrors, how much into WB
+enum { SOLID, EDGE, OVER, ADD, DARKEN, WET, LATER }; // WET: like SOLID, and a mark that this place mirrors, how much into WB; LATER: see below
 
 /** Four corners at once from places relative to the eye. */
 INL void corner4(int o, f4 x, f4 y, f4 z) { f4 r = x * F.R[0] + y * F.R[1] + z * F.R[2], u = x * F.U[0] + y * F.U[1] + z * F.U[2], w = x * F.D[0] + y * F.D[1] + z * F.D[2], iw = 1.f / sel(abs4(w) < 1e-6f, S(1e-6f), w); st(VR + o, r); st(VU + o, u); st(VW + o, w); st(VX + o, CX + r * iw * KX); st(VY + o, CY - u * iw * KY); st(VZ + o, iw); }
@@ -25,6 +25,15 @@ INL void placeOf(int x, int y, f4 w, f4 *X, f4 *Y, f4 *Z) { (void)y; f4 r = S((x
 /** What goes with the corners is only worked out once a pixel of the triangle turns out to be visible: most small triangles are hidden or fall between the pixels. */
 static float SINK = 0; // pushes away by so many pixels' worth of depth
 static float LIFT = 1.f; // brings what lies flat on something else a hair closer
+static int TRILAMPS; static void lampsTri(int a, int b, int c); // large triangles choose their lamps themselves (mesh.h)
+/** Cars consist of triangles that cover one or two of the four points which are worked on at once: worked out right away, every point would be paid for three times. So what is seen where is only noted, and when the whole car is there every point is worked out once, four together. */
+#define LATES 8
+static struct { f4 *px; u32 *part; u32 room, now; int x0, y0, x1, y1, st; } late; // px: LATES numbers for each four points; part: which part of the car is seen, 0 = none; now: the part that is being drawn
+/** Clears the rectangle that the corners 0..nv cover; false: none of it is ours. */
+static int lateBegin(int nv) {
+  f4 lx = S(1e9f), hx = S(-1e9f), ly = lx, hy = hx, lw = lx; for (int i = 0; i < nv; i += 4) { const f4 x = ld(VX + i), y = ld(VY + i); lx = vmin(lx, x); hx = vmax(hx, x); ly = vmin(ly, y); hy = vmax(hy, y); lw = vmin(lw, ld(VW + i)); } if (any(lw < nearCut)) { late.x0 = X0; late.x1 = X1; late.y0 = 0; late.y1 = H; } else { late.x0 = imax(X0, floori(clampf(fmin1(fmin1(lx[0], lx[1]), fmin1(lx[2], lx[3])), X0 - 8, X1 + 8))) & ~3; late.x1 = imin(X1, floori(clampf(fmax1(fmax1(hx[0], hx[1]), fmax1(hx[2], hx[3])), X0 - 8, X1 + 8)) + 2); late.y0 = imax(0, floori(clampf(fmin1(fmin1(ly[0], ly[1]), fmin1(ly[2], ly[3])), -8, H + 8))); late.y1 = imin(H, floori(clampf(fmax1(fmax1(hy[0], hy[1]), fmax1(hy[2], hy[3])), -8, H + 8)) + 2); }
+  if (late.x0 >= late.x1 || late.y0 >= late.y1) return 0; late.st = (late.x1 - late.x0 + 3) & ~3; const u32 need_ = (u32)late.st * (late.y1 - late.y0); if (need_ > late.room) { give(late.px); give(late.part); late.room = need_ + need_ / 4 + 64; late.px = take(late.room / 4 * LATES * 16 + 64); late.part = take(late.room * 4 + 64); } memset(late.part, 0, need_ * 4); return 1;
+}
 typedef struct { Slope s; f4 ramp[MOSTA]; float a0[MOSTA], ax, ay; int ready; } Tri;
 INL void slopes(Tri *t, const int N, const int persp, int a, int b, int c, float ex, float ey, float gx, float gy, float iD) { const float up_ = LIFT; float za = VZ[a] * up_, zb = VZ[b] * up_, zc = VZ[c] * up_; for (int n = 0; n < N; n++) { float p = VA[n][a], q = VA[n][b], r = VA[n][c]; if (persp) { p *= za; q *= zb; r *= zc; } t->a0[n] = p; q -= p; r -= p; t->s.dx[n] = (q * gy - r * ey) * iD; t->s.dy[n] = (r * ex - q * gx) * iD; t->ramp[n] = RAMP * t->s.dx[n]; } t->ready = 1; }
 INL void triIn(PixFn fn, const int N, const int persp, const int mode, int a, int b, int c) {
@@ -37,14 +46,23 @@ INL void triIn(PixFn fn, const int N, const int persp, const int mode, int a, in
     int x = xs & ~3, live = 0; float py = yc - ay, px = x + .5f - ax; f4 z = S(za + zy * py + zx * px) + zr; float *zp = ZB + y * ST - X0; u32 *cp = FB + y * ST - X0; i4 X = I(x) + RAMPI;
     for (; x < xe; x += 4, X += 4, z += z4) {
       i4 m = (X >= xs) & (X < xe) & (z > ld(zp + x)); if (!any(m)) { if (live) for (int n = 0; n < N; n++) A[n] += t.s.dx[n] * 4.f; continue; } COUNT(nGroup++; nLane -= m[0] + m[1] + m[2] + m[3];)
-      if (!live) { live = 1; if (!t.ready) slopes(&t, N, persp, a, b, c, ex, ey, gx, gy, iD); float fx = x + .5f - ax; for (int n = 0; n < N; n++) A[n] = S(t.a0[n] + t.s.dy[n] * py + t.s.dx[n] * fx) + t.ramp[n]; if (persp || mode != SOLID) rowOf(y); }
-      f4 w = persp ? 1.f / vmax(z, S(1e-5f)) : S(0); for (int n = 0; n < N; n++) V[n] = persp ? A[n] * w : A[n]; dithX = x; C4 q = fn(V, w, x, y, &m, &t.s);
+      if (!live) { live = 1; if (!t.ready) { slopes(&t, N, persp, a, b, c, ex, ey, gx, gy, iD); if (TRILAMPS) lampsTri(a, b, c); } float fx = x + .5f - ax; for (int n = 0; n < N; n++) A[n] = S(t.a0[n] + t.s.dy[n] * py + t.s.dx[n] * fx) + t.ramp[n]; if (persp || mode != SOLID) rowOf(y); }
+      f4 w = persp ? 1.f / vmax(z, S(1e-5f)) : S(0); for (int n = 0; n < N; n++) V[n] = persp ? A[n] * w : A[n]; dithX = x;
+      if (mode == LATER) { const int at = (y - late.y0) * late.st + x - late.x0; f4 *g = late.px + (at >> 2) * LATES; i4 *o = (i4 *)(late.part + at); for (int n = 0; n < N; n++) g[n] = sel(m, V[n], g[n]); if (fn) g[N] = sel(m, fn(V, w, x, y, &m, &t.s).r, g[N]); *o = seli(m, I((int)late.now), *o); st(zp + x, sel(m, z, ld(zp + x))); for (int n = 0; n < N; n++) A[n] += t.s.dx[n] * 4.f; continue; }
+      C4 q = fn(V, w, x, y, &m, &t.s);
       if (mode == SOLID || mode == WET) { i4 v = pack(q.r, q.g, q.b); if (mode == WET) { i4 k = ri(sat4(q.a) * 255.f); u8 *wp = WB + y * ST - X0 + x; v |= (k > 0) & (i4)I((int)0x80000000); for (int i = 0; i < 4; i++) if (m[i]) wp[i] = (u8)k[i]; } if (mode == SOLID && WHO) { v |= I(0x40000000); u32 *ip = MB + y * ST - X0 + x; sti(ip, seli(m, I((int)WHO), ldi(ip))); } sti(cp + x, seli(m, v, ldi(cp + x))); st(zp + x, sel(m, z, ld(zp + x))); }
       else if (mode == EDGE) { i4 o = ldi(cp + x); C4 d = unpack(o); sti(cp + x, seli(m, pack(mix4(d.r, q.r, q.a), mix4(d.g, q.g, q.a), mix4(d.b, q.b, q.a)), o)); }
       else { i4 o = ldi(cp + x); f4 R = CV(o & 255), G = CV((o >> 8) & 255), B = CV((o >> 16) & 255), k1 = mode == ADD ? S(1) : 1.f - q.a; const f4 top = S(255); R = vmin(R * k1 + q.r * 255.f, top); G = vmin(G * k1 + q.g * 255.f, top); B = vmin(B * k1 + q.b * 255.f, top); sti(cp + x, seli(m, ri(R) | (ri(G) << 8) | (ri(B) << 16) | (o & (i4)I((int)0xff000000)), o)); }
       for (int n = 0; n < N; n++) A[n] += t.s.dx[n] * 4.f;
     }
   }
+}
+typedef C4 (*LateFn)(const f4 *a, f4 w, int x, int y, i4 *m, int part);
+/** Works out all that has been noted. N: numbers for each point. */
+INL void lateDraw(const LateFn fn, const int N) {
+  for (int y = late.y0; y < late.y1; y++) { const int row = (y - late.y0) * late.st; const i4 *o = (const i4 *)(late.part + row); const f4 *g = late.px + (row >> 2) * LATES; const float *zp = ZB + y * ST - X0; u32 *cp = FB + y * ST - X0; int live = 0; for (int x = late.x0; x < late.x1; x += 4, o++, g += LATES) {
+    const i4 on = *o != 0; if (!any(on)) continue; if (!live) { live = 1; rowOf(y); } dithX = x; const f4 w = 1.f / vmax(ld(zp + x), S(1e-5f)); f4 R_ = S(0), G_ = R_, B_ = R_, V[LATES]; i4 left = on; do { const int j = left[0] ? 0 : left[1] ? 1 : left[2] ? 2 : 3, part = (*o)[j]; i4 m = *o == part; const int full = all(m); f4 w1 = w; for (int n = 0; n < N; n++) V[n] = g[n]; if (!full) { w1 = sel(m, w, S(w[j])); for (int n = 0; n < N; n++) V[n] = sel(m, V[n], S(V[n][j])); } const i4 mine = m; const C4 q = fn(V, w1, x, y, &m, part); R_ = sel(mine, q.r, R_); G_ = sel(mine, q.g, G_); B_ = sel(mine, q.b, B_); left &= ~mine; } while (any(left));
+    i4 v = pack(R_, G_, B_); if (WHO) { v |= I(0x40000000); u32 *ip = MB + y * ST - X0 + x; sti(ip, seli(on, I((int)WHO), ldi(ip))); } sti(cp + x, seli(on, v, ldi(cp + x))); } }
 }
 #define PAINTER(name, fn, N, persp, mode) NOINL void name(int a, int b, int c) { triIn(fn, N, persp, mode, a, b, c); }
 

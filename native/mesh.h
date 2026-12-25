@@ -35,8 +35,8 @@ static void ball(Mesh *m) { float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f,
 static void groupBy(Mesh *m, const u8 *of, int kinds) { int n[34] = { 0 }; for (int t = 0; t < m->nt; t++) n[of[t]]++; int at = 0; for (int k = 0; k <= kinds; k++) { m->part[k] = at; at += k < kinds ? n[k] : 0; } int w[34]; memcpy(w, m->part, sizeof w); u16 *ix = take(m->nt * 6 + 16); for (int t = 0; t < m->nt; t++) { int o = w[of[t]]++; ix[o * 3] = m->ix[t * 3]; ix[o * 3 + 1] = m->ix[t * 3 + 1]; ix[o * 3 + 2] = m->ix[t * 3 + 2]; } give(m->ix); m->ix = ix; }
 INL void use(int n, float *p) { VA[n] = p; }
 INL void useOwn(int n) { VA[n] = OWN[n]; }
-static const Lamp *LL[LAMPS], *LN_[LAMPS], *LF_[LAMPS]; static int LN, LNn, LFn; // the lamps that matter for what is being drawn; and the same lists for near and for far pixels
-static void lampsFor(float x, float y, float z, float r) { float d = root1(x * x + y * y + z * z); LFn = reach(x, y, z, r, LF_, 1); if (d - r > FAR_LAMPS || F.pair < 0) { LNn = LFn; memcpy(LN_, LF_, sizeof LL); } else LNn = reach(x, y, z, r, LN_, 0); LN = LNn; memcpy(LL, LN_, sizeof LL); }
+static const Lamp *LL[LAMPS], *LN_[LAMPS], *LF_[LAMPS], *LB[2][LAMPS]; static int LN, LNn, LFn, LBn[2]; // the lamps that matter for what is being drawn; and the same lists for near and for far pixels
+static void lampsFor(float x, float y, float z, float r) { float d = root1(x * x + y * y + z * z); LFn = reach(x, y, z, r, LF_, 1); if (d - r > FAR_LAMPS || F.pair < 0) { LNn = LFn; memcpy(LN_, LF_, sizeof LL); } else LNn = reach(x, y, z, r, LN_, 0); LN = LNn; memcpy(LL, LN_, sizeof LL); if (TRILAMPS) { memcpy(LB[0], LN_, sizeof LL); memcpy(LB[1], LF_, sizeof LL); LBn[0] = LNn; LBn[1] = LFn; } }
 /** Two lamps at two pixels at once: the light of lamps changes little within four pixels, so its ends will do. */
 typedef struct { f4 x, y, z, ir2, fx, fy, fz, rx, ry, rz, ux, uy, uz, high, r, g, b; i4 bulb; int bulbs; } Two;
 static Two TN[LAMPS / 2], TF[LAMPS / 2];
@@ -44,6 +44,15 @@ static void twoSet(Two *t, const Lamp **l, int n) { static const Lamp none = { .
 #define T2(k) t->k = (f4){ a->k, a->k, b->k, b->k };
   T2(x) T2(y) T2(z) T2(ir2) T2(fx) T2(fy) T2(fz) T2(rx) T2(ry) T2(rz) T2(ux) T2(uy) T2(uz) T2(high) T2(r) T2(g) T2(b) t->bulb = (i4){ -a->bulb, -a->bulb, -b->bulb, -b->bulb }; t->bulbs = a->bulb | b->bulb; } }
 static void twosFor(void) { twoSet(TN, LN_, LNn); twoSet(TF, LF_, LFn); }
+/** Once a triangle of the ground, a road or a house turns out to be visible: which of the lamps around its mesh reach it at all? Out goes what is too far away, behind the wall, turned the other way, or adds less than a hundredth to the light of the sky. TRILAMPS: 1 = the lists alone, 2 = by twos as well; TRIN: which way a wall faces, if it is flat. */
+static const float *TRIN; static float faint; static void triLamps(int how, const float *n, float wet) { TRILAMPS = how; TRIN = n; faint = wet > .02f ? 0 /* there even a faint one gleams */ : .012f * (F.sky[0] + F.sky[1] + F.sky[2]) * (1.f / 3.f); }
+static void lampsTri(int a, int b, int c) {
+  if (!(LBn[0] | LBn[1])) return; const int v[3] = { a, b, c }; float p[3][3], lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }, near2 = 0; for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) { const float q = p[i][k] = VR[v[i]] * F.R[k] + VU[v[i]] * F.U[k] + VW[v[i]] * F.D[k]; lo[k] = fmin1(lo[k], q); hi[k] = fmax1(hi[k], q); } for (int k = 0; k < 3; k++) { const float q = fmax1(fmax1(lo[k], -hi[k]), 0); near2 += q * q; }
+  float n[3] = { 0, 0, 0 }, side = 0; if (TRIN) { for (int k = 0; k < 3; k++) side -= TRIN[k] * p[0][k]; const float s_ = side < 0 ? -1.f : 1.f; for (int k = 0; k < 3; k++) n[k] = TRIN[k] * s_; }
+  for (int q = 0; q < 2; q++) { const Lamp **out = q ? LF_ : LN_; int m = 0; for (int i = 0; i < LBn[q]; i++) { const Lamp *l = LB[q][i]; const float at[3] = { l->x, l->y, l->z }, f[3] = { l->fx, l->fy, l->fz }; float d2 = 0, up_ = 0, ahead = -1e9f; for (int k = 0; k < 3; k++) { const float e = fmax1(fmax1(lo[k] - at[k], at[k] - hi[k]), 0); d2 += e * e; up_ += n[k] * (at[k] - p[0][k]); } const float w = 1.f - d2 * l->ir2; if (w <= 0 || (TRIN && up_ <= 0)) continue;
+      if (l->bulb) { if (w * w / (d2 + .35f) * fmax1(l->r, fmax1(l->g, l->b)) < faint) continue; } else { for (int j = 0; j < 3; j++) { float e = 0; for (int k = 0; k < 3; k++) e += (p[j][k] - at[k]) * f[k]; ahead = fmax1(ahead, e); } if (ahead <= 0) continue; } out[m++] = l; } if (q) LFn = m; else LNn = m; }
+  if (near2 > FAR_LAMPS * FAR_LAMPS) { LN = LFn; memcpy(LL, LF_, sizeof LL); } else { LN = LNn; memcpy(LL, LN_, sizeof LL); } if (TRILAMPS > 1) twosFor();
+}
 #define ENDS(v) __builtin_shufflevector(v, v, 0, 3, 0, 3)
 INL void lampsAtEnds(int far_, f4 X, f4 Y, f4 Z, f4 nx, f4 ny, f4 nz, f4 *sr, f4 *sg, f4 *sb) {
   int n = far_ ? LFn : LNn; if (!n) return; const Two *t = far_ ? TF : TN; X = ENDS(X); Y = ENDS(Y); Z = ENDS(Z); nx = ENDS(nx); ny = ENDS(ny); nz = ENDS(nz); f4 R = S(0), G_ = R, B = R; int on = 0;

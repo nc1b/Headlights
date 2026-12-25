@@ -62,6 +62,7 @@ INL h8 hi8(h8 a, h8 b) { h8 m = a > b; return (a & m) | (b & ~m); }
 #endif
 INL float floor1(float x) { return __builtin_floorf(x); }
 INL int ceili(float x) { return (int)__builtin_ceilf(x); }
+INL int floori(float x) { return (int)__builtin_floorf(x); }
 INL int imin(int a, int b) { return a < b ? a : b; }
 INL int imax(int a, int b) { return a > b ? a : b; }
 INL f4 exp4(f4 x) { f4 t = vmin(vmax(x * 1.44269504f, S(-120.f)), S(120.f)), r = t + 12582912.f; i4 i = (i4)r - 0x4B400000; f4 f = t - (r - 12582912.f), p = 1.f + f * (.693147f + f * (.240227f + f * (.0555f + f * .0096f))); return (f4)((i4)p + (i << 23)); }

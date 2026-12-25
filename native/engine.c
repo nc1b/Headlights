@@ -27,7 +27,7 @@ static void setup(void) {
 /** w, h: the whole picture in our points. x0 .. x1: the columns that we draw. fineIs: see fineBegin(). */
 static void view(int w, int h, int x0, int x1, const u32 *fineIs) {
   aim(w, h); fineBegin(fineIs); if (Fine.W) { float *z = ZP; const u32 r = zpRoom; ZP = ZB; ZB = z; zpRoom = zbRoom; zbRoom = r; Before.w = Before.nextW; Before.h = Before.nextH; Before.x0 = Before.nextX0; Before.st = Before.nextSt; Before.jx = Before.nextJx; Before.jy = Before.nextJy; Before.nextW = w; Before.nextH = h; Before.nextX0 = x0; Before.nextSt = x1 - x0; Before.nextJx = Fine.jx; Before.nextJy = Fine.jy; } X0 = x0; X1 = x1; ST = x1 - x0; const u32 n = ST * H; if (n > viewRoom) { give(FB); give(WB); give(MB); FB = take(n * 4 + TAIL * 4 + 64); WB = take(n + 64); MB = take(n * 4 + 64); viewRoom = n; } if (n > zbRoom) { give(ZB); ZB = take(n * 4 + 64); zbRoom = n; }
-  memset(ZB, 0, n * 4); memset(FB, 0, n * 4); memset(topOf, 0, sizeof topOf); mirrorOn = w > 64; nearCut = F.near; waterAt = -1e9f; wedgeSet(x0, x1);
+  memset(ZB, 0, n * 4); memset(FB, 0, n * 4); memset(topOf, 0, sizeof topOf); mirrorOn = w > 64; nearCut = F.near; waterAt = -1e9f; wedgeSet(x0, x1); if (w > 64) houses = 0; /* not for the small pictures that the paint shows */
 }
 static u8 *mask; static int maskW, maskH; // what the cockpit covers
 static u32 inSight; // how many points were left to draw
@@ -105,7 +105,7 @@ OUT void wipe(void) {
 #ifdef __wasm__
   heapAt = 0;
 #endif
-  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); nearUp = 0; nearRoom = 0; MB = 0; ZP = 0; zbRoom = zpRoom = 0; memset(&Before, 0, sizeof Before); memset(&Fine, 0, sizeof Fine); memset(own, 0, sizeof own); memset(rim, 0, sizeof rim); memset(rimRoom, 0, sizeof rimRoom); memset(looks, 0, sizeof looks); memset(moversN, 0, sizeof moversN); shown = edges = 0; shownRoom = edgesRoom = 0; cubicOk = specks = 0;
+  memset(holes, 0, sizeof holes); memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; memset(&late, 0, sizeof late); grey = 0; greyRoom = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); nearUp = 0; nearRoom = 0; MB = 0; ZP = 0; zbRoom = zpRoom = 0; memset(&Before, 0, sizeof Before); memset(&Fine, 0, sizeof Fine); memset(own, 0, sizeof own); memset(rim, 0, sizeof rim); memset(rimRoom, 0, sizeof rimRoom); memset(looks, 0, sizeof looks); memset(moversN, 0, sizeof moversN); shown = edges = 0; shownRoom = edgesRoom = 0; cubicOk = specks = 0;
 }
 OUT u32 *depths(void) { return (u32 *)ZB; }
 #ifndef __wasm__
