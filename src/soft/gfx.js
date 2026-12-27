@@ -8,7 +8,7 @@ const P = {
   ground: [1, { uTile: 0, uCorner: 4, uLayer: 6, uMetres: 10, uTint: 14, uEmber: 26, uOpen: 27, uGlow: 28, uFar: 29, uFarAt: 33 }, 35, ['uNoise', 'uGroundTex'], 4],
   road: [2, { uAt: 0, uRoad: 3, uRoad2: 7, uRoadTint: 11, uOpen: 14, uGlow: 15 }, 16, ['uNoise', 'uGroundTex', 'uTex'], 1],
   water: [3, { uAt: 0, uShore: 4, uWake: 8 }, 16, ['uNoise'], 3],
-  plant: [4, { uLo: 0, uSize: 3, uLeaf: 6, uStem: 15, uKind: 19 }, 23, ['uGroundTex'], 2],
+  plant: [4, { uLo: 0, uSize: 3, uLeaf: 6, uStem: 15, uKind: 19, uTwigs: 23 }, 24, ['uGroundTex'], 2],
   'plant card': [6, { uTable: 0, uKind: 384, uFall: 388 }, 392, [], 2],
   car: [7, { uModel: 0, uSize: 16, uMat: 20, uMatB: 100, uSheet: 180, uFinish: 200, uTyre: 204, uBand: 208, uCare: 211, uClip: 215, uPane: 216, uStar: 220, uDentP: 224, uDentN: 256, uShade: 288 }, 289, ['uDecal', 'uNoise'], 0],
   skin: [5, { uModel: 0, uSize: 16, uFinish: 20, uCare: 24, uGlow: 28, uHue: 36, uDentP: 39, uDentN: 71, uShade: 103 }, 104, ['uDecal', 'uTex', 'uNoise'], 0],

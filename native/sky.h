@@ -101,6 +101,22 @@ static void veils(void) {
   static f4 a[GW * GH], t[GW * GH]; const f4 kk = S(2.8284271f / 1023.f); veiled = 0; for (int k = 0; k < GW * GH; k++) { const u32 p = whole[k]; f4 q = (f4){ p & 1023, (p >> 10) & 1023, (p >> 20) & 1023, 0 } * kk; q *= q; const float l = (q[0] + q[1] + q[2]) * (1.f / 3.f) * F.exposure, w = p >> 31 ? smooth1(.75f, 3.2f, l) : 0; a[k] = q * w; veil[k] = S(0); if (w > 0) veiled = 1; } if (!veiled) return;
   static const float MUCH[4] = { .10f, .09f, .07f, .05f }; for (int go = 0, d = 1; go < 4; go++, d *= 2) { for (int j = 0; j < GH; j++) { const f4 *p = a + j * GW; for (int i = 0; i < GW; i++) t[j * GW + i] = (p[imax(i - d, 0)] + p[i] * 2.f + p[imin(i + d, GW - 1)]) * .25f; } for (int j = 0; j < GH; j++) { const f4 *p = t + imax(j - d, 0) * GW, *q = t + j * GW, *r = t + imin(j + d, GH - 1) * GW; for (int i = 0; i < GW; i++) { a[j * GW + i] = (p[i] + q[i] * 2.f + r[i]) * .25f; veil[j * GW + i] += a[j * GW + i] * MUCH[go]; } } }
 }
+/** What a puddle shows in four points: each follows its own ray (four with one ray made stairs of every slanted line, and blocks of leaves). s0: roughly how far away it is that the ray meets something. What stands in that spot of the picture may be nearer or farther: then it is looked up again where the ray would meet that. */
+static void mirrored(int x, int y, int wide, f4 z, float bx, float by, float bz, float s0, float gx, float gy, f4 much, f4 *R, f4 *G_, f4 *B) {
+  const f4 rx = (S(x + X0 + .5f - CX) + RAMP) * IKX, dx = rx * F.R[0] + bx, dy = rx * F.R[1] + by, dz = rx * F.R[2] + bz, w = 1.f / vmax(z, S(1e-5f)), fi = 1.f / root(dx * dx + dy * dy + 1e-12f); if (wide < 8) return;
+  const f4 r0 = w * (dx * F.R[0] + dy * F.R[1] + dz * F.R[2]), u0 = w * (dx * F.U[0] + dy * F.U[1] + dz * F.U[2]), e0 = w * (dx * F.D[0] + dy * F.D[1] + dz * F.D[2]), r1 = (dx * F.R[0] + dy * F.R[1] - dz * F.R[2]) * fi, u1 = (dx * F.U[0] + dy * F.U[1] - dz * F.U[2]) * fi, e1 = (dx * F.D[0] + dy * F.D[1] - dz * F.D[2]) * fi;
+  f4 s = S(s0), px = S(0), py = px, e = px; i4 done = ~(much > 0.f);
+  for (int go = 0; go < 5; go++) {
+    const f4 en = e0 + s * e1, ie = 1.f / vmax(en, S(.05f)); e = sel(done, e, en); px = sel(done, px, CX + (r0 + s * r1) * ie * KX); py = sel(done, py, CY - (u0 + s * u1) * ie * KY); done |= (en < .5f) | (py < 0.f); if (go == 4 || all(done)) break;
+    const i4 a = ri(vmin(vmax(fl4(px) - (float)X0, S(0)), S(wide - 1))), b = ri(vmin(fl4(vmax(py, S(0))), S(y - 1))) * ST + a; const f4 zs = { ZB[b[0]], ZB[b[1]], ZB[b[2]], ZB[b[3]] }, t = sel((zs < 1e8f) & (zs > .0125f), (1.f / vmax(zs, S(1e-6f)) - e0) / vmax(e1, S(.05f)), S(80)); done |= ((zs < 1e8f) & (zs > ie * .93f) & (zs < ie * 1.07f)) | (t < .15f); s = sel(done, s, t);
+  }
+  const f4 K_ = S(2.8284271f / 1023.f); for (int n = 0; n < 4; n++) {
+    if (!(much[n] > 0.f) || !(e[n] > .5f)) continue; const float X = px[n], Y = py[n] - .5f; f4 o; if (X < X0 - 24 || X > X1 + 24) o = blurred(X * gx - .5f, (Y + .5f) * gy - .5f); /* a mirror shows what stands straight above it: only when the head is tilted that belongs to a neighbour */
+    else { const float fx = clampf(X - X0 - .5f, 1.f, wide - 3.f), fj = floor1(Y); const int i = (int)fx, j = (int)fj, top = topOf[imin(i >> 2, 2047)]; const float a = fx - i, b = Y - fj; const f4 W_ = { (1.f - a) * .25f, .5f - a * .25f, .25f + a * .25f, a * .25f }; /* a little to the sides as well: thin things would fall apart into dots */
+      const i4 p = ldi(FB + imin(imax(j, top), y - 1) * ST + i - 1), q = ldi(FB + imin(imax(j + 1, top), y - 1) * ST + i - 1); f4 c[3]; for (int k = 0; k < 3; k++) { const f4 u = CV((p >> (k * 10)) & 1023) * K_, v = CV((q >> (k * 10)) & 1023) * K_; c[k] = (u * u * (1.f - b) + v * v * b) * W_; } o = (f4){ hsum(c[0]), hsum(c[1]), hsum(c[2]), 0 }; }
+    (*R)[n] += much[n] * o[0]; (*G_)[n] += much[n] * o[1]; (*B)[n] += much[n] * o[2];
+  }
+}
 /** The wet road shows the picture itself once more, upside down: the ray that comes back from it is followed for some metres, and what stands there in the picture is what it meets. A film of water lies on rough stones and shows a wide blur of it, a puddle shows the trunks themselves. From below upwards, because it looks up at rows that must not be finished yet. */
 static void finish(void) {
   if (!cube) return;
@@ -111,17 +127,11 @@ static void finish(void) {
     for (int x = 0; x < wide; x += 4) {
       if (all(ld(zb + x) > 1e8f)) { sti(c + x, I(0)); sti(MB + y * ST + x, I(0)); continue; } const i4 p = ldi(c + x); f4 r = CV(p & 1023) * k, g = CV((p >> 10) & 1023) * k, b = CV((p >> 20) & 1023) * k; const i4 mark = p < 0;
       if (any(mark)) {
-        const f4 z4 = ld(zb + x); float z = fmax1(fmax1(z4[0], z4[1]), fmax1(z4[2], z4[3])); if (z > 1e8f) z = z4[0] < 1e8f ? z4[0] : z4[3]; const float w = 1.f / fmax1(z, 1e-5f), rx = (x + X0 + 2.f - CX) * IKX, dx = rx * F.R[0] + bx, dy = rx * F.R[1] + by, dz = rx * F.R[2] + bz, flat = root1(dx * dx + dy * dy) + 1e-6f, cs = -dz / root1(flat * flat + dz * dz);
+        const f4 z4 = ld(zb + x); const float rx = (x + X0 + 2.f - CX) * IKX, dx = rx * F.R[0] + bx, dy = rx * F.R[1] + by, dz = rx * F.R[2] + bz, flat = root1(dx * dx + dy * dy) + 1e-6f, cs = -dz / root1(flat * flat + dz * dz);
         if (cs > .004f) {
           const float q = 1.f - cs, q2 = q * q, fp = .02f + .98f * q2 * q2 * q; const u8 *wp = WB + y * ST + x; const f4 lv = sel(mark, (f4){ wp[0], wp[1], wp[2], wp[3] } * (1.f / 255.f), S(0)); f4 pool = sat4(lv * 4.f - 3.f); const f4 film = vmin(lv * (1.f / .7f), S(1)) * (1.f - pool) * (.02f + .44f * q2 * q); float s; f4 R = r * r, G_ = g * g, B = b * b; { const f4 m = filmAt((x + X0 + 2.f) * gx - .5f, (y + .5f) * gy * 2.f - .5f, &s); R += film * m[0]; G_ += film * m[1]; B += film * m[2]; }
           if (any(pool > .01f)) { // a puddle is a mirror: what the ray meets stands higher up in this same picture
-          const float fi = 1.f / flat, r0 = w * (dx * F.R[0] + dy * F.R[1] + dz * F.R[2]), u0 = w * (dx * F.U[0] + dy * F.U[1] + dz * F.U[2]), e0 = w * (dx * F.D[0] + dy * F.D[1] + dz * F.D[2]), r1 = (dx * F.R[0] + dy * F.R[1] - dz * F.R[2]) * fi, u1 = (dx * F.U[0] + dy * F.U[1] - dz * F.U[2]) * fi, e1 = (dx * F.D[0] + dy * F.D[1] - dz * F.D[2]) * fi;
-          float e = 0, px = 0, py = 0; for (int go = 0; ; go++) { // the map says roughly how far away it is. What stands in this spot of the picture may be nearer or farther: then it is looked up again where the ray would meet that
-            e = e0 + s * e1; if (e < .5f) break; const float ie = 1.f / e; px = CX + (r0 + s * r1) * ie * KX; py = CY - (u0 + s * u1) * ie * KY; if (go == 4 || py < 0) break; const float zs = ZB[imin((int)py, y - 1) * ST + imin(imax((int)px - X0, 0), wide - 1)]; if (zs < 1e8f && zs > ie * .93f && zs < ie * 1.07f) break; const float t = zs < 1e8f && zs > .0125f ? (1.f / zs - e0) / fmax1(e1, .05f) : 80.f; if (t < .15f) break; s = t; }
-          if (e > .5f) {
-            if (px < X0 - 24 || px > X1 + 24) { const f4 o = blurred(px * gx - .5f, py * gy - .5f), f = pool * fp; R += f * o[0]; G_ += f * o[1]; B += f * o[2]; } /* a mirror shows what stands straight above it: only when the head is tilted that belongs to a neighbour */
-            else { const int sx = imin(imax((int)(px - (x + X0 + 2.f)) + x, 0), wide - 4), top = topOf[imin((sx + 2) >> 2, 2047)], s0 = imin(imax((int)py, top), y - 1); const u32 *q0 = FB + s0 * ST; const f4 f = pool * fp * (1.f / 12.f); for (int n = 0; n < 5; n++) { /* a little to the sides and upwards as well: thin things would fall apart into dots */ static const int AX[5] = { 0, -1, 1, -2, 2 }, AY[5] = { 0, 0, 1, 1, 0 }; static const float HOW[5] = { 4, 3, 3, 1, 1 }; const i4 a0 = ldi(q0 + imin(imax(sx + AX[n], 0), wide - 4) - (s0 - AY[n] >= top ? AY[n] * ST : 0)); const f4 h = f * HOW[n], u = CV(a0 & 1023) * k, v = CV((a0 >> 10) & 1023) * k, t = CV((a0 >> 20) & 1023) * k; R += h * u * u; G_ += h * v * v; B += h * t * t; } }
-            } }
+          mirrored(x, y, wide, z4, bx, by, bz, s, gx, gy, pool * fp, &R, &G_, &B); }
           r = root(R); g = root(G_); b = root(B); } }
       if (veiled) { const float fx = clampf((x + X0 + 2.f) * gx - .5f, 0, GW - 1.001f); const int i = (int)fx; const f4 v = glow_[i] + (glow_[i + 1] - glow_[i]) * (fx - i); if (v[0] + v[1] + v[2] > .0015f) { r = root(r * r + v[0]); g = root(g * g + v[1]); b = root(b * b + v[2]); } }
       const i4 o = develop(r * sE, g * sE, b * sE, ld(gn + ((x + X0 + grainAt * 7) & 63)));
