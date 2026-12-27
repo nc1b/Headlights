@@ -5,7 +5,7 @@ static u32 envStore[ENVN * ENVN * 4 / 3 + 64];
 static struct { int side; s16 x, y; } envFrom[ENVN * ENVN];
 static const float FACES[6][3][3] = { { { 1, 0, 0 }, { 0, -1, 0 } }, { { -1, 0, 0 }, { 0, -1, 0 } }, { { 0, 1, 0 }, { 0, 0, 1 } }, { { 0, -1, 0 }, { 0, 0, -1 } }, { { 0, 0, 1 }, { 0, -1, 0 } }, { { 0, 0, -1 }, { 0, -1, 0 } } }; // ahead and up, as in src/gl/env.js
 static void envInit(void) {
-  envT.w = envT.h = ENVN; envT.n = 1; envT.px = envStore; int at = 0; for (int s = ENVN; s; s >>= 1) { envT.off[envT.levels++] = at; at += s * s; } envT.layer = at;
+  envT.w = envT.h = ENVN; envT.n = 1; envT.px = envStore; int at = 0; for (int s = ENVN; s; s >>= 1) { envT.off[envT.levels++] = at; at += s * s; } envT.layer = at; envT.at = onlyAt;
   for (int j = 0; j < ENVN; j++) for (int i = 0; i < ENVN; i++) { float x = (i + .5f) / ENVN * 2 - 1, y = (j + .5f) / ENVN * 2 - 1, z = 1 - abs1(x) - abs1(y); if (z < 0) { float a = (1 - abs1(y)) * (x >= 0 ? 1 : -1), b = (1 - abs1(x)) * (y >= 0 ? 1 : -1); x = a; y = b; } float ax = abs1(x), ay = abs1(y), az = abs1(z); int f = ax >= ay && ax >= az ? (x > 0 ? 0 : 1) : ay >= az ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5;
     const float *D = FACES[f][0], *U = FACES[f][1]; float R[3] = { D[1] * U[2] - D[2] * U[1], D[2] * U[0] - D[0] * U[2], D[0] * U[1] - D[1] * U[0] }, w = x * D[0] + y * D[1] + z * D[2], r = (x * R[0] + y * R[1] + z * R[2]) / w, u = (x * U[0] + y * U[1] + z * U[2]) / w; envFrom[j * ENVN + i].side = f; envFrom[j * ENVN + i].x = (s16)clampf((r * .5f + .5f) * 32, 0, 31); envFrom[j * ENVN + i].y = (s16)clampf((.5f - u * .5f) * 32, 0, 31); }
 }

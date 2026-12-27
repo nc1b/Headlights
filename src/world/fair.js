@@ -75,6 +75,7 @@ export function buildFair(ground, m, things, solid, uv, sheet, text, Solo) {
 
   // ---- where everything goes: the middle of the fair lies where the ground is level
   const flat = levelStretches(ground, R, 60), hearts = []; for (const [, e, s] of flat) { if (hearts.length >= Math.max(1, Math.min(4, Math.round(all / 1700)))) break; const p = ground.onRoad(e, s + 30); if (hearts.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 300)) continue; hearts.push({ e, s, ...p }); }
+  if (hearts.length) things.show = { e: hearts[0].e, s: Math.max(20, hearts[0].s + 7) };
   /** Somewhere beside a road not far from the middle of the fair. */
   const seek = (w, deep, off0, off1, most, go, far = 190, tries = 420) => { for (let i = 0; i < tries; i++) { const H = hearts[i % hearts.length], e = R.edges[d.int(R.edges.length)], s = d.range(.04, .96) * e.long, p = ground.onRoad(e, s, 0); if (Math.hypot(p.x - H.x, p.y - H.y) > far + i * .4 || s < 22 || s > e.long - 22) continue; const q = site(e, s, d.sign(), d.range(off0, off1), w, deep, most); if (!q) continue; lots.take(q.x, q.y, q.face, w / 2, deep / 2); { const p = ground.onRoad(q.e, q.s, q.side * (q.e.half + 1)), hy = Math.hypot(q.x - p.x, q.y - p.y) / 2; things.clear.push({ x: (q.x + p.x) / 2, y: (q.y + p.y) / 2, yaw: q.face, hx: w * .5 + 1.5, hy }); } go(q); return true; } return false; };
   for (const t of hearts) for (const s of [t.s - 9, t.s + 74]) if (s > 26 && s < t.e.long - 26 && !things.gates.some((g) => { const p = ground.onRoad(t.e, s, 0); return Math.hypot(g.x - p.x, g.y - p.y) < 30; })) clownGate(t.e, s);

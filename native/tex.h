@@ -1,14 +1,19 @@
 // Pictures with all their smaller versions, and ways to look at them.
 // Large ones are kept squeezed, one byte instead of four for each point: squares of 4 x 4 points lie on a line between two colours. each of them in one of 16 steps.
-typedef struct { int w, h, n, levels, linear, how; u32 *px; u32 off[14], layer; u32 *raw; int rawOf; } Tex; // off: where each size starts, layer: one layer with all its sizes, both in numbers of 32 bits; raw: a layer that is still arriving, before it is squeezed
-static Tex *texs[4096]; static Tex white1;
+typedef struct { int w, h, n, levels, linear, how; u32 *px; u32 off[14], layer; int *at, apart; u32 *raw; } Tex; // off: where each size starts, layer: one layer with all its sizes, both in numbers of 32 bits; at: where each layer starts, counted from the first; apart: each lies in a piece of its own; raw: what is arriving of a layer, before it is squeezed: a band of it, or all if it is small
+static Tex *texs[4096]; static Tex white1; static int onlyAt[1];
 static u32 whitePx[2] = { 0xffffffff, 0xffffffff };
 static u8 toRoot[256]; // sRGB to the root of light, so that a pixel times itself is light
 
 INL int quarters(int a) { return a > 4 ? a >> 2 : 1; }
 static void texNew(u32 id, int w, int h, int n, int mips, int linear) { // mips: 1 = all smaller sizes, + 2: squeezed
-  Tex *t = texs[id] = zero(sizeof(Tex)); t->w = w; t->h = h; t->n = n; t->linear = linear; t->how = mips >> 1; mips &= 1; int a = w, b = h; u32 at = 0; for (;;) { t->off[t->levels++] = at; at += t->how ? quarters(a) * quarters(b) * 4 : a * b; if (!mips || (a == 1 && b == 1) || t->levels >= 13) break; a = a > 1 ? a >> 1 : 1; b = b > 1 ? b >> 1 : 1; } t->layer = at; t->px = zero(at * n * 4 + 16);
+  Tex *t = texs[id] = zero(sizeof(Tex)); t->w = w; t->h = h; t->n = n; t->linear = linear; t->how = mips >> 1; mips &= 1; int a = w, b = h; u32 at = 0; for (;;) { t->off[t->levels++] = at; at += t->how ? quarters(a) * quarters(b) * 4 : a * b; if (!mips || (a == 1 && b == 1) || t->levels >= 13) break; a = a > 1 ? a >> 1 : 1; b = b > 1 ? b >> 1 : 1; } t->layer = at; t->at = take(n * 4);
+#ifndef GUARDED
+  t->apart = n > 1 && at > 16384; /* The walls of a city are 38 MB. In one piece they would hardly ever fit into what the last world has left behind, and the memory would grow. */
+#endif
+  if (t->apart) for (int i = 0; i < n; i++) { u32 *p = zero(at * 4 + 16); if (!i) t->px = p; t->at[i] = (int)(p - t->px); } else { t->px = zero(at * n * 4 + 16); for (int i = 0; i < n; i++) t->at[i] = i * (int)at; }
 }
+INL const u32 *layerOf(const Tex *t, int i) { return t->px + t->at[i]; }
 /** Squeezes 4 x 4 points: the line through their colours along which they differ most, its two ends, and where each of them lies between those. */
 static void squeeze16(const u4 *p, u8 *o) {
   f4 c[4][4], v[4]; float mid[4], M[4][4]; for (int i = 0; i < 4; i++) { c[0][i] = CV((i4)(p[i] & 255u)); c[1][i] = CV((i4)((p[i] >> 8) & 255u)); c[2][i] = CV((i4)((p[i] >> 16) & 255u)); c[3][i] = CV((i4)(p[i] >> 24)); }
@@ -20,18 +25,32 @@ static void squeeze16(const u4 *p, u8 *o) {
   const i4 e = ri(vmin(vmax(a, S(0)), top)), f = ri(vmin(vmax(b, S(0)), top)); for (int i = 0; i < 4; i++) { o[i] = (u8)e[i]; o[4 + i] = (u8)f[i]; } const f4 E = CV(e), d = CV(f - e), dd = d * d, h = (E - m4) * d; const float n = hsum(dd), g = n > .5f ? 15.f / n : 0, z = hsum(h);
   for (int i = 0; i < 4; i++) { const i4 w = ri(vmin(vmax((c[0][i] * d[0] + c[1][i] * d[1] + c[2][i] * d[2] + c[3][i] * d[3] - z) * g, S(0)), S(15))); o[8 + i * 2] = (u8)(w[0] | w[1] << 4); o[9 + i * 2] = (u8)(w[2] | w[3] << 4); }
 }
-static void squeezeAll(Tex *t, int layer, u32 *src) { // src is used up: it becomes the smaller sizes one after the other
-  int w = t->w, h = t->h; for (int l = 0; l < t->levels; l++) { u8 *o = (u8 *)(t->px + (u32)layer * t->layer + t->off[l]); const int bw = quarters(w), bh = quarters(h); for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++, o += 16) { u4 q[4]; if (w >= 4 && h >= 4) for (int j = 0; j < 4; j++) q[j] = (u4)ldi(src + (y * 4 + j) * w + x * 4); else for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) q[j][i] = src[imin(j, h - 1) * w + imin(i, w - 1)]; squeeze16(q, o); }
+static void squeezeAll(Tex *t, int layer, int from, u32 *src) { // src: the layer in its size number `from`; it is used up: it becomes the smaller sizes one after the other
+  int w = imax(t->w >> from, 1), h = imax(t->h >> from, 1); for (int l = from; l < t->levels; l++) { u8 *o = (u8 *)(t->px + t->at[layer] + t->off[l]); const int bw = quarters(w), bh = quarters(h); for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++, o += 16) { u4 q[4]; if (w >= 4 && h >= 4) for (int j = 0; j < 4; j++) q[j] = (u4)ldi(src + (y * 4 + j) * w + x * 4); else for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) q[j][i] = src[imin(j, h - 1) * w + imin(i, w - 1)]; squeeze16(q, o); }
     const int a = w > 1 ? w >> 1 : 1, b = h > 1 ? h >> 1 : 1, ox = w > 1, oy = h > 1; for (int y = 0; y < b; y++) for (int x = 0; x < a; x++) { const u32 *q = src + (y << oy) * w + (x << ox); u32 c0 = q[0], c1 = q[ox], c2 = q[oy * w], c3 = q[oy * w + ox]; const u32 rb = (c0 & 0xff00ff) + (c1 & 0xff00ff) + (c2 & 0xff00ff) + (c3 & 0xff00ff) + 0x20002, ga = ((c0 >> 8) & 0xff00ff) + ((c1 >> 8) & 0xff00ff) + ((c2 >> 8) & 0xff00ff) + ((c3 >> 8) & 0xff00ff) + 0x20002; src[y * a + x] = ((rb >> 2) & 0xff00ff) | (((ga >> 2) & 0xff00ff) << 8); } w = a; h = b; }
+}
+enum { BAND = 64, FIVE = 5 };
+/** Large pictures are squeezed while they arrive, 64 rows at a time in their first five sizes; what is left of the band then is two rows of the sixth, and those wait behind it for the rest. So 4096 x 2048 points need 1 MB of room instead of 33, in every thread. */
+INL int inBands(const Tex *t) { return t->levels > FIVE && t->h > BAND && !(t->h % BAND) && !(t->w % BAND); }
+static void squeezeBand(Tex *t, int layer, int y) {
+  u32 *src = t->raw; int w = t->w, n = BAND; for (int l = 0; l < FIVE; l++) { u8 *o = (u8 *)(t->px + t->at[layer] + t->off[l]) + (y >> 2) * (w >> 2) * 16; for (int j = 0; j < n; j += 4) for (int x = 0; x < w; x += 4, o += 16) { u4 q[4]; for (int k = 0; k < 4; k++) q[k] = (u4)ldi(src + (j + k) * w + x); squeeze16(q, o); }
+    for (int j = 0; j < n >> 1; j++) for (int x = 0; x < w >> 1; x++) { const u32 *q = src + (j * w + x) * 2, c0 = q[0], c1 = q[1], c2 = q[w], c3 = q[w + 1], rb = (c0 & 0xff00ff) + (c1 & 0xff00ff) + (c2 & 0xff00ff) + (c3 & 0xff00ff) + 0x20002, ga = ((c0 >> 8) & 0xff00ff) + ((c1 >> 8) & 0xff00ff) + ((c2 >> 8) & 0xff00ff) + ((c3 >> 8) & 0xff00ff) + 0x20002; src[j * (w >> 1) + x] = ((rb >> 2) & 0xff00ff) | (((ga >> 2) & 0xff00ff) << 8); } w >>= 1; n >>= 1; y >>= 1; }
+  memcpy(t->raw + BAND * t->w + y * w, src, n * w * 4); if (y + n == t->h >> FIVE) squeezeAll(t, layer, FIVE, t->raw + BAND * t->w);
 }
 /** Four points out of squeezed squares. B: the first square; at: which one; k: which of its 16 points. */
 INL u4 squeezed(const u32 *B, i4 at, i4 k) { u4 a, b; i4 w; const u4 m = (u4){ 0xff00ff, 0xff00ff, 0xff00ff, 0xff00ff }; for (int i = 0; i < 4; i++) { const u8 *p = (const u8 *)(B + at[i] * 4); a[i] = ((const u32 *)p)[0]; b[i] = ((const u32 *)p)[1]; w[i] = p[8 + (k[i] >> 1)] >> ((k[i] & 1) << 2); } w &= 15; w += w >> 3; const u4 q = (u4)w, p = 16u - q; return ((((a & m) * p + (b & m) * q) >> 4) & m) | ((((a >> 8) & m) * p + ((b >> 8) & m) * q) << 4 & ~m); }
-static void texFree(u32 id) { Tex *t = texs[id]; if (t) { give(t->px); give(t->raw); give(t); texs[id] = 0; } }
-static void texPart(u32 id, int layer, u32 at, const u32 *src, u32 n) { Tex *t = texs[id]; if (!t || layer < 0 || layer >= t->n || at + n > (u32)(t->w * t->h)) return; if (t->how && (!t->raw || t->rawOf != layer)) { if (!t->raw) t->raw = take(t->w * t->h * 4 + 16); t->rawOf = layer; } u32 *d = t->how ? t->raw + at : t->px + (u32)layer * t->layer + at; if (t->linear) for (u32 i = 0; i < n; i++) { u32 v = src[i]; d[i] = toRoot[v & 255] | toRoot[(v >> 8) & 255] << 8 | toRoot[(v >> 16) & 255] << 16 | (v & 0xff000000u); } else memcpy(d, src, n * 4); if (t->how && at + n == (u32)(t->w * t->h)) { squeezeAll(t, layer, t->raw); if (layer == t->n - 1) { give(t->raw); t->raw = 0; } } }
+static void texFree(u32 id) { Tex *t = texs[id]; if (t) { if (t->apart) for (int i = 1; i < t->n; i++) give(t->px + t->at[i]); give(t->px); give(t->at); give(t->raw); give(t); texs[id] = 0; } }
+INL void rooted(u32 *d, const u32 *src, u32 n, int linear) { if (linear) for (u32 i = 0; i < n; i++) { const u32 v = src[i]; d[i] = toRoot[v & 255] | toRoot[(v >> 8) & 255] << 8 | toRoot[(v >> 16) & 255] << 16 | (v & 0xff000000u); } else memcpy(d, src, n * 4); }
+static void texPart(u32 id, int layer, u32 at, const u32 *src, u32 n) { // the parts of a layer that is to be squeezed come one after the other, from the top
+  Tex *t = texs[id]; const u32 all = t ? t->w * t->h : 0; if (!t || layer < 0 || layer >= t->n || at + n > all) return; if (!t->how) { rooted(t->px + t->at[layer] + at, src, n, t->linear); return; }
+  const int bands = inBands(t); if (!t->raw) t->raw = take((bands ? BAND * t->w + (t->w >> FIVE) * (t->h >> FIVE) : (int)all) * 4 + 16);
+  if (bands) { const u32 b = BAND * t->w; while (n) { const u32 in = at % b, k = n < b - in ? n : b - in; rooted(t->raw + in, src, k, t->linear); at += k; src += k; n -= k; if (in + k == b) squeezeBand(t, layer, at / t->w - BAND); } } else { rooted(t->raw + at, src, n, t->linear); at += n; if (at == all) squeezeAll(t, layer, 0, t->raw); }
+  if (at == all && layer == t->n - 1) { give(t->raw); t->raw = 0; }
+}
 static void texFill(u32 id, int layer, const u32 *src) { if (texs[id]) texPart(id, layer, 0, src, texs[id]->w * texs[id]->h); }
 static void texShrink(Tex *t) {
   if (t->how) return; /* done while it was squeezed */
-  for (int l = 0; l < t->n; l++) { u32 *p = t->px + (u32)l * t->layer; int w = t->w, h = t->h; for (int k = 1; k < t->levels; k++) { const u32 *s = p + t->off[k - 1]; u32 *d = p + t->off[k]; int a = w > 1 ? w >> 1 : 1, b = h > 1 ? h >> 1 : 1, ox = w > 1, oy = h > 1; for (int y = 0; y < b; y++) for (int x = 0; x < a; x++) { const u32 *q = s + (y << oy) * w + (x << ox); u32 c0 = q[0], c1 = q[ox], c2 = q[oy * w], c3 = q[oy * w + ox]; u32 rb = (c0 & 0xff00ff) + (c1 & 0xff00ff) + (c2 & 0xff00ff) + (c3 & 0xff00ff) + 0x20002, ga = ((c0 >> 8) & 0xff00ff) + ((c1 >> 8) & 0xff00ff) + ((c2 >> 8) & 0xff00ff) + ((c3 >> 8) & 0xff00ff) + 0x20002; d[y * a + x] = ((rb >> 2) & 0xff00ff) | (((ga >> 2) & 0xff00ff) << 8); } w = a; h = b; } }
+  for (int l = 0; l < t->n; l++) { u32 *p = t->px + t->at[l]; int w = t->w, h = t->h; for (int k = 1; k < t->levels; k++) { const u32 *s = p + t->off[k - 1]; u32 *d = p + t->off[k]; int a = w > 1 ? w >> 1 : 1, b = h > 1 ? h >> 1 : 1, ox = w > 1, oy = h > 1; for (int y = 0; y < b; y++) for (int x = 0; x < a; x++) { const u32 *q = s + (y << oy) * w + (x << ox); u32 c0 = q[0], c1 = q[ox], c2 = q[oy * w], c3 = q[oy * w + ox]; u32 rb = (c0 & 0xff00ff) + (c1 & 0xff00ff) + (c2 & 0xff00ff) + (c3 & 0xff00ff) + 0x20002, ga = ((c0 >> 8) & 0xff00ff) + ((c1 >> 8) & 0xff00ff) + ((c2 >> 8) & 0xff00ff) + ((c3 >> 8) & 0xff00ff) + 0x20002; d[y * a + x] = ((rb >> 2) & 0xff00ff) | (((ga >> 2) & 0xff00ff) << 8); } w = a; h = b; } }
 }
 INL const Tex *texOf(u32 id) { const Tex *t = id < 4096 ? texs[id] : 0; return t ? t : &white1; }
 INL u4 fetch(const u32 *p, i4 k) { return (u4){ p[k[0]], p[k[1]], p[k[2]], p[k[3]] }; }

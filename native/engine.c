@@ -23,7 +23,7 @@ static u8 *orders; static u32 ordersRoom, viewRoom; static int ready;
 
 static void setup(void) {
   ready = 1; for (int i = 0; i < 256; i++) { float s = i / 255.f, l = s <= .04045f ? s / 12.92f : pow1((s + .055f) / 1.055f, 2.4f); toRoot[i] = (u8)(root1(l) * 255.f + .5f); }
-  white1.w = white1.h = white1.n = white1.levels = 1; white1.layer = 1; white1.px = whitePx; rasterInit(); grainInit(); skyInit(); envInit(); layers = take(ROOM);
+  white1.w = white1.h = white1.n = white1.levels = 1; white1.layer = 1; white1.at = onlyAt; white1.px = whitePx; rasterInit(); grainInit(); skyInit(); envInit(); layers = take(ROOM);
 }
 /** w, h: the whole picture in our points. x0 .. x1: the columns that we draw. fineIs: see fineBegin(). */
 static void view(int w, int h, int x0, int x1, const u32 *fineIs) {
@@ -116,6 +116,14 @@ OUT void wipe(void) {
   memset(texs, 0, sizeof texs); memset(bufs, 0, sizeof bufs); memset(vaos, 0, sizeof vaos); memset(&envT, 0, sizeof envT); FB = 0; ZB = 0; WB = 0; memset(&late, 0, sizeof late); grey = 0; greyRoom = 0; viewRoom = 0; orders = 0; ordersRoom = 0; seen = 0; local = 0; seenRoom = 0; layers = 0; boneOf = 0; muchOf = 0; airN = 0; envHave = 0; ready = 0; mask = 0; cube = 0; zc = 0; zcRoom = 0; memset(whole, 0, sizeof whole); MB = 0; ZP = 0; zbRoom = zpRoom = 0; memset(&Before, 0, sizeof Before); memset(&Fine, 0, sizeof Fine); memset(own, 0, sizeof own); SU.on = 0; memset(&WL, 0, sizeof WL); memset(wallLit, 0, sizeof wallLit); wallMade = 0; for (int i = 0; i < 3; i++) { SM[i].h = 0; SM[i].x1 = SM[i].x0; } memset(rim, 0, sizeof rim); memset(rimRoom, 0, sizeof rimRoom); memset(looks, 0, sizeof looks); memset(moversN, 0, sizeof moversN); shown = edges = 0; shownRoom = edgesRoom = 0; cubicOk = specks = 0;
 }
 OUT u32 *depths(void) { return (u32 *)ZB; }
+/** For the tests: how many bytes are in use. What a world took it has to give back, or the memory of a small computer is full after an evening. */
+OUT u32 inUse(void) {
+#if defined(__wasm__) && !defined(GUARDED)
+  u32 left = smallEnd - smallAt; for (Hole *h = wide; h; h = h->next) left += h->size; for (int i = 0; i < 64; i++) for (Hole *h = holes[i]; h; h = h->next) left += ((4 + i % 4) << (i / 4)) + 15 & ~15u; return heapEnd - (((u32)&__heap_base + 63) & ~63u) - left;
+#else
+  return 0;
+#endif
+}
 #ifndef __wasm__
 #include <stdio.h>
 #include <time.h>

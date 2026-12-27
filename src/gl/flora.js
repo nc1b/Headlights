@@ -16,6 +16,7 @@ async function openSet(name, meta, soft) {
 }
 const LIN = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2 * .7), R7 = Uint8Array.from({ length: 1025 }, (_, i) => Math.round(Math.sqrt(i / 1024) * 127)), R5 = Uint8Array.from({ length: 1025 }, (_, i) => Math.round(Math.sqrt(i / 1024) * 31)), R4 = Uint8Array.from({ length: 1025 }, (_, i) => Math.round(Math.sqrt(i / 1024) * 15));
 /** For native/plants.h: all pictures of these kinds in up to five sizes, 32 bits for a point. kinds: names; land: colours of leaves; best_: 0 = also the largest size; small: people only half as large. */
+export const PAGE = 1 << 20; // the pictures lie on pages of so many points, none of them on two: a thread finds room for 4 MB more easily than for 27
 export function packFlora(F, kinds, land, best_, small = false) {
   const parts = [], ends = [], pics = [], info = []; let off = 0, rows = 0; const tone = (L, white) => ({ m: L, plain: L.every((v, i) => v === (i % 4 ? 0 : 1)) && !white }), leaf = tone(land.leaf, land.snow), needle = tone(land.needle, land.snow), char = land.char ? .34 : 1, snow = land.snow ?? 0;
   for (const name of kinds) {
@@ -29,9 +30,9 @@ export function packFlora(F, kinds, land, best_, small = false) {
         // how much has to be there for a point to count, so that small sizes stay as dense as the large one
         let least = .45; if (l) { const goal = area / (w * h); let d = 1; for (const t of [.12, .18, .25, .33, .42, .5]) { let c = 0; for (let i = 0; i < a.length; i++) if (a[i] > t) c++; const e = Math.abs(c / a.length - goal); if (e < d) { d = e; least = t; } } }
         const out = new Uint32Array(cw * (ch - from)); for (let y = 0; y < ch; y++) { let lo = cw, hi = 0; if (y >= from) for (let x = 0, i = y * cw, o = (y - from) * cw; x < cw; x++, i++, o++) { const k = a[i]; if (k <= least) continue; if (x < lo) lo = x; hi = x + 1; const e = 1024 / k, c = e / .7, q = (v) => (v > 1024 ? 1024 : v | 0); out[o] = (R7[q(r[i] * c)] | R7[q(g[i] * c)] << 7 | R7[q(b[i] * c)] << 14 | R5[q(u[i] * e)] << 21 | (v_[i] > k * .5 ? 1 << 26 : 0) | R4[q(f[i] * e)] << 27 | 1 << 31) >>> 0; } ends.push(hi ? lo : 0, hi); }
-        pics[pics.length - 5] = off - from * cw; parts.push(out); off += out.length; rows += ch * 2;
+        if (out.length > PAGE) throw new Error(`a picture of ${name} is too large for a page`); if ((off & (PAGE - 1)) + out.length > PAGE) off = (off + PAGE - 1) & -PAGE; pics[pics.length - 5] = off; parts.push([off, out]); off += out.length; rows += ch * 2;
       }
     }
   }
-  const px = new Uint32Array(off); let o = 0; for (const p of parts) { px.set(p, o); o += p.length; } return { px, ends: Uint16Array.from(ends), pics: Int32Array.from(pics), kinds: Float32Array.from(info.flat()) };
+  const pages = Array.from({ length: Math.ceil(off / PAGE) || 1 }, () => new Uint32Array(PAGE)); for (const [o, p] of parts) pages[Math.floor(o / PAGE)].set(p, o & (PAGE - 1)); return { pages, ends: Uint16Array.from(ends), pics: Int32Array.from(pics), kinds: Float32Array.from(info.flat()) };
 }
