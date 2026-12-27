@@ -9,7 +9,7 @@ import { Crew } from '../soft/crew.js';
 import { Rooms } from '../net/rooms.js';
 import { Sound } from '../audio/sound.js';
 import { Input, keyName } from '../game/input.js';
-import { cleanCar, cleanPerson, renewed, cleanWords, PERSON0 } from '../game/looks.js';
+import { cleanCar, cleanPerson, renewed, cleanWords, factory, PERSON0 } from '../game/looks.js';
 import { cleanRules, MODES } from '../game/rules.js';
 import { magic } from '../game/magic.js';
 import { Match, seatsFor, freeSeat, buildWorld, PLACES } from '../game/match.js';
@@ -111,6 +111,8 @@ export class App {
   drawThumb(c) { clearTimeout(this.thumbT); const r = this.rules, k = `${r.code}${r.traps}`, go = () => { if (this.thumb?.k !== k) { const B = buildWorld(r, this.packs); this.thumb = { k, map: new MapView(B.ground, B.things), B }; } const V2 = this.thumb.map, w = c.width, h = c.height; V2.fit(w, h); const S = this.thumb.B.things.start, s = this.thumb.B.ground.onRoad(S.e, S.s, 0); V2.draw(c, { small: true, dpr: 1, cars: [{ x: s.x, y: s.y, yaw: s.head + (S.back ? Math.PI : 0), big: true }], finish: r.mode === 'free' || !this.thumb.B.things.finish ? null : this.thumb.B.ground.onRoad(this.thumb.B.things.finish.e, this.thumb.B.things.finish.s, 0), gate: true }); }; if (this.thumb?.k === k) go(); else this.thumbT = setTimeout(go, 40); }
   treasureOf(ground, things) { return treasure(ground, things, 10, 0); }
   readMap(code) { const c = clean6(code); if (!c) return; this.page = 'map'; this.pageBox.replaceChildren(mapOnly(this, c)); }
+  /** Another car: as it was left the last time, or as it comes from the factory. */
+  takeCar(name) { const was = this.me.car; if (name === was.car) return; const all = kept('garage') ?? {}; all[was.car] = was; keep('garage', all); this.dressCar(all[name] ? { ...all[name], car: name } : factory(name), false, true); }
   dressCar(o, live = false, all = false) { this.me.car = this.rooms.me.car = cleanCar(all ? o : { ...this.me.car, ...o }); keep('car', this.me.car); clearTimeout(this.dressT); this.dressT = setTimeout(() => this.stage.dress(), live ? 90 : 0); this.tellLook(); if (!live) this.refresh(); }
   dressMe(o, live = false, all = false) { this.me.person = this.rooms.me.person = cleanPerson(all ? o : { ...this.me.person, ...o }); keep('person', this.me.person); clearTimeout(this.dressT); this.dressT = setTimeout(() => this.stage.dress(), live ? 90 : 0); this.tellLook(); if (!live) this.refresh(); }
   tellLook() { if (!this.rooms.role) return; clearTimeout(this.lookT); this.lookT = setTimeout(() => this.rooms.send({ k: 'look', car: this.me.car, person: this.me.person }), 300); }

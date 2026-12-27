@@ -39,7 +39,7 @@ def body(c):
     if 'cab' in c: solid = either(low, loft(c['cab']), k=c.get('blend', .03))
     for w in c['wheels']: # lips over the wheels
         y, z, r, x = w['y'], w['r'], w['r'], w['x']; lip = c.get('lip')
-        if lip: solid = either(solid, both(rod('x', y, z + lip.get('up', 0), 0, x + w['w'] / 2 + lip['out'], r + lip['big'], .03), above(z - .06), k=.02), k=lip.get('soft', .06))
+        if lip: solid = either(solid, both(rod('x', y, z + lip.get('up', 0), 0, x + w['w'] / 2 + lip['out'], r + lip['big'], .03), above(lip.get('low', z - .06)), k=.02), k=lip.get('soft', .06))
     for f in c.get('add', []): solid = either(solid, f, k=.02)
     for f in c.get('cut', []): solid = less(solid, f, k=.01)
     solid = memo(solid); shell = solid; sides = twin(solid) # the formulas know the right half only; whoever asks about the whole car asks this one
@@ -64,7 +64,8 @@ def body(c):
         g = gradient(sides, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; return (sides(*P.T) > -.03) & ((g * N).sum(1) > .7) # on a coarse model a flat triangle lies some centimetres below the round skin
     def within_(P, N): # everything below the skin; the cut edges of the windows belong to it too, or paint and lining meet in a saw's teeth
         d = sides(*P.T); g = gradient(sides, P, 4e-3); g /= np.linalg.norm(g, axis=1)[:, None] + 1e-9; a = (g * N).sum(1); return (d < -.06) | ((d < -.02) & (a < .7)) | ((d < -.0025) & (a < .5))
-    rules = [(within_, 'inside')] + [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) & ~outer(P, N) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x']) & ~outer(P, N)))(w), 'under') for w in c['wheels']] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
+    side_ = lambda P, N: N[:, 0] * np.sign(P[:, 0]) > -.3 # the wall between arch and cabin has two faces, only one of them is the arch's
+    rules = [((lambda w: lambda P, N: (np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r'] - .01) < w['r'] + c.get('gap', .045) + .004) & (np.abs(P[:, 0]) < w['x'] + w['w'] / 2 + .2) & (np.abs(N[:, 0]) < .8) & ~outer(P, N) | ((np.hypot(P[:, 1] - w['y'], P[:, 2] - w['r']) < w['r']) & (np.abs(P[:, 0]) < w['x']) & side_(P, N) & ~outer(P, N)))(w), 'under') for w in c['wheels']] + [(within_, 'inside')] + [(lambda P, N: (N[:, 2] < -.75) & (P[:, 2] < c.get('floor', .3)), 'under')] + c.get('rules', [])
     parts.insert(0, Part('paint', shell, *big, max(c.get('tris', 0), 7600), step=c.get('step', .0125) * .94, rules=rules, edges=edges))
     for p in c.get('parts', []): add(p[0], p[1], *(p[2] if p[2] else big), p[3], **(p[4] if len(p) > 4 else {}))
     return parts, solid
@@ -207,7 +208,7 @@ def picture(o, c, path, views=((38, 14), (218, 18)), size=(720, 400)):
     for wh in c['wheels']:
         for sg in (-1, 1): bpy.ops.mesh.primitive_cylinder_add(radius=wh['r'], depth=wh['w'], location=(sg * wh['x'], wh['y'], wh['r']), rotation=(0, np.pi / 2, 0), vertices=48); bpy.context.object.data.materials.append(mats[M['black']]); bpy.ops.mesh.primitive_cylinder_add(radius=wh['r'] * .66, depth=wh['w'] + .01, location=(sg * wh['x'], wh['y'], wh['r']), rotation=(0, np.pi / 2, 0), vertices=32); bpy.context.object.data.materials.append(mats[M['chrome']])
     bpy.ops.mesh.primitive_plane_add(size=60); g = bpy.data.materials.new('g'); g.use_nodes = True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.13, .13, .13, 1); bpy.context.object.data.materials.append(g); cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); cam.data.lens = 50; sc.collection.objects.link(cam); sc.camera = cam; long = c['box'][1] - c['box'][0]
-    for i, (az, el) in enumerate(views): a, e = np.radians(az), np.radians(el); d = long * 1.72 + .4; m = Vector((0, 0, .32 * c['box'][3])); cam.location = m + Vector((np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e))) * d; cam.rotation_euler = (m - cam.location).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = f'{path}_{i}.png'; bpy.ops.render.render(write_still=True)
+    for i, (az, el) in enumerate(views): a, e = np.radians(az), np.radians(el); d = (long * 1.72 + .4) * max(1, c['box'][3] / long * 2.1); m = Vector((0, 0, (.32 if c['box'][3] < long * .45 else .46) * c['box'][3])); cam.location = m + Vector((np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e))) * d; cam.rotation_euler = (m - cam.location).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = f'{path}_{i}.png'; bpy.ops.render.render(write_still=True)
 
 
 def rim(name, f, look=None):

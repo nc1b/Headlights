@@ -7,7 +7,7 @@ const SEATS = { 3: 'seat', 6: 'side' };
 /** Is this view one from a seat, with a cockpit around it? */
 export const seatView = (kind) => SEATS[kind];
 /** Bonnets: where they begin behind the windscreen (m ahead), how high they get, and how far they sink here so that the edge of the dashboard covers their rear end and no road shows through between the two (worked out with rays along that edge). Whatever is farther back or higher belongs to the car's own cabin and would stand in front of the cockpit; cars that are not listed have nothing one could see from their seat. */
-const BONNET = { 'VARG R4': [.60, .99, 0], Brawler: [.62, 1.03, .14], 'Low Tide': [.70, .96, .057], Mulehide: [.80, 1.31, .047], Vesper: [1.0, .78, 0], Kaze: [.62, .92, 0], Granite: [.92, 1.21, .032], 'Last Ride': [1.2, 1.07, .05], Patrol: [.62, 1.05, .01] };
+const BONNET = { 'VARG R4': [.60, .99, 0], Brawler: [.62, 1.03, .14], 'Low Tide': [.70, .96, .057], Mulehide: [.80, 1.31, .047], Vesper: [1.0, .78, 0], Kaze: [.62, .92, 0], Granite: [.92, 1.21, .032], 'Last Ride': [1.2, 1.07, .05], Patrol: [.62, 1.05, .01], 'Fare Game': [.62, 1.12, .02], Sasquash: [.80, 2.19, .02], 'Red Carpet': [2.1, 1.03, .04], Photon: [.80, .82, .06] };
 /** The camera for one of the two seats, in the space of the car: the wheel of the cockpit stands where that of the car is. bonnet: what of the car itself is drawn. */
 export function cabinFor(C, ride, name, aspect) { const E = C.eye(name), w = ride.at.wheel, off = V.sub(w, WHEEL), B = BONNET[ride.look.car] ?? [99, 0, 0]; return { name, eye: V.add(E.eye, off), fwd: E.fwd, up: E.up, tv: C.lens(name, aspect), bonnet: [B[0], B[1], -B[2]] }; }
 /** For the driver's body: degrees, revs as if every engine ended at 8200. */

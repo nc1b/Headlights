@@ -4,11 +4,11 @@ import { css } from '../gl/cars.js';
 import { SKIN } from './looks.js';
 export const ROUNDS = 8, RATE = .16, HOLD = .32, RELOAD = 1.45, REACH = 130;
 /** Eyes of somebody on the back seat, from the driver's seat: to the side, ahead, up. */
-const REAR = { 'VARG R4': [.30, -.66, .64], Brawler: [.32, -.62, .56], 'Low Tide': [.34, -.70, .60], Mulehide: [.42, -1.30, 1.02], Vesper: [.30, -1.02, 1.10], Kaze: [.30, -.60, .56], Granite: [.36, -1.45, .74], Bongo: [.40, -2.45, .78], 'Last Ride': [.32, -2.55, .66], 'Route 13': [.62, -3.75, 1.02], Patrol: [.34, -.86, .62], Scorpion: [.26, -.62, .74], Pip: [.24, -.58, .62] }, DEF = [.30, -.66, .60];
+const REAR = { 'VARG R4': [.30, -.66, .64], Brawler: [.32, -.62, .56], 'Low Tide': [.34, -.70, .60], Mulehide: [.42, -1.30, 1.02], Vesper: [.30, -1.02, 1.10], Kaze: [.30, -.60, .56], Granite: [.36, -1.45, .74], Bongo: [.40, -2.45, .78], 'Last Ride': [.32, -2.55, .66], 'Route 13': [.62, -3.75, 1.02], Patrol: [.34, -.86, .62], Scorpion: [.26, -.62, .74], Pip: [.24, -.58, .62], 'Fare Game': [.34, -.98, .60], 'Ladder 9': [.42, -5.1, 1.75], Sasquash: [.42, -1.75, 1.02], Firecracker: [.20, -.92, .92], Origami: [.40, -2.05, 1.17], 'Red Carpet': [.36, -4.02, .60], 'Brain Freeze': [.40, -2.70, .85], Photon: [.34, -1.0, 1.10] }, DEF = [.30, -.66, .60];
 /** side: -1 behind the driver, 1 behind the other seat. In the space of the car. */
 export const rearEye = (r, side) => { const s = r.at.seat, q = REAR[r.look.car] ?? DEF; return [side * q[0], s[1] + q[1], s[2] + q[2]]; };
 /** Outside (no roof, or in the bed of the pickup) there is nothing to lean out of. */
-const OUT = new Set(['Mulehide', 'Vesper', 'Scorpion', 'Low Tide']);
+const OUT = new Set(['Mulehide', 'Vesper', 'Scorpion', 'Low Tide', 'Ladder 9', 'Sasquash', 'Firecracker', 'Origami', 'Photon']);
 /** Whoever looks to their own side leans out of the window: 0 .. 1, and how far the head goes. */
 export const leaning = (r, side, yaw) => (OUT.has(r.look.car) ? 0 : smooth(.80, 1.30, -yaw * side));
 export const leanBy = (r, side, k) => { const e = rearEye(r, side); return [side * Math.max(0, r.box[2] - .06 - Math.abs(e[0])) * k, .20 * k, .05 * k]; };

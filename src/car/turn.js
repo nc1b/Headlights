@@ -3,7 +3,7 @@ import { DT } from './tune.js';
 import { clamp, wrap } from '../core/math.js';
 export class UTurn {
   /** aim(): asked once the car is slow enough: { yaw: which way to look afterwards, off: metres right of the middle of the road }. */
-  constructor(car, aim) { this.car = car; this.aim = aim; this.t = 0; this.still = 0; this.done = false; this.goal = 0; this.side = 0; this.wide = null; this.slow = clamp(15 - (car.p.nose - car.p.tail) * .55, 10.5, 13); }
+  constructor(car, aim) { this.car = car; this.aim = aim; this.t = 0; this.still = 0; this.done = false; this.goal = 0; this.side = 0; this.wide = null; const long = car.p.nose - car.p.tail; this.slow = clamp(15 - long * .55 - Math.max(0, long - 7.6) * 5 /* a limousine */, 8, 13); }
   /** How far it still has to turn. */
   get left() { let r = wrap(this.goal - this.car.yaw) * this.side; if (r < -.9) r += Math.PI * 2; return r; }
   /** o: what hands or pilot would do now; gets changed. */
