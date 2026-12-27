@@ -123,11 +123,10 @@ def fach(): # two floors of timber frame, small windows with shutters, boxes wit
         x, z, b, h = a; window(q, *a, 'white', (1, 2), .14, .05, sill=None, dress=('pair', 'none', 'sheer', 'none', 'left', 'pair', 'none', 'sheer')[i]); [shutter(q, x + (-.47 if s < 0 else b + .02), z - .02, .45, h + .04, C[i % 4], -.05) for s in (-1, 1)]; q.box(x - .10, x + b + .10, -.09, 0, z - .11, z, 'beam').box(x - .06, x + b + .06, -.06, 0, z + h, z + h + .09, 'beam')
         if i % 3 != 1: q.box(x - .02, x + b + .02, -.26, -.07, z - .16, z - .0, 'plank'); [ball(q, x + .04 + k * .087, -.18, z + .03, .075, 'fir', 7) for k in range(11)]; [ball(q, x + .1 + k * .25, -.23, z + .07, .032, 'bow', 7) for k in range(4)]; q.box(x + .02, x + b - .02, -.22, -.12, z + .075, z + .10, 'snow')
     for z in (0, 2.9):
-        q.box(0, 10, -.07, 0, z - .09, z + .11, 'beam').box(0, 10, -.06, 0, z + 2.62, z + 2.76, 'beam').box(0, 10, -.05, 0, z + .74, z + .86, 'beam')
+        q.box(0, 10, -.07, 0, z - .09, z + .11, 'beam').box(0, 10, -.066, 0, z + 2.62, z + 2.76, 'beam').box(0, 10, -.052, 0, z + .74, z + .86, 'beam')
         for x in (0, 2.5, 5.0, 7.5): q.box(x - .09, x + .09, -.06, 0, z, z + 2.9, 'beam')
-        for x in (.18, 2.68, 5.18, 7.66): [diagonal(q, (x + .02 + k * 1.05, z + .12), (x + .02 + k * 1.05 + (.62 if k else -.0) - (0 if k else -.6), z + .74), .10) for k in (0, 1)]
+        for x in (.18, 2.68, 5.18, 7.66): diagonal(q, (x + .06, z + .12), (x + .74, z + .74), .10); diagonal(q, (x + 2.08, z + .12), (x + 1.40, z + .74), .10)
         for x in (2.5, 7.5): diagonal(q, (x + .10, z + 1.6), (x + .32, z + 2.62), .11); diagonal(q, (x - .10, z + 1.6), (x - .32, z + 2.62), .11)
-        for x in (0, 5.0): diagonal(q, (x + .09, z + .12), (x + .09, z + .12), .01) if 0 else None
     q.put((-1, 0, 1), (-1, 0, 1)); return dict(much=.5)
 def fachshop(): # toys and a bakery behind small panes, light everywhere
     q = alpine(12, 3.3, 92); w = [(.55, .62, 3.0, 1.75), (4.15, .05, 1.10, 2.35), (6.75, .05, 1.10, 2.35), (8.45, .62, 3.0, 1.75)]; hole(q, 'wall2', w, .55); q.box(0, 12, -.12, 0, 0, .52, 'sandstone')
@@ -147,15 +146,86 @@ def church(): # rough walls, tall pointed windows of coloured glass
         P = [(x + w / 2 + s * (w / 2 - w * (1 - math.cos(t))), z + h + w * .92 * math.sin(t)) for t in np.linspace(0, math.pi / 3, n)]; top = z + h + 1.5
         for (a, b), (c, d) in zip(P, P[1:]): e = x + (w if s > 0 else 0); q.quad(*(((a, 0, b), (e, 0, b), (e, 0, d), (c, 0, d)) if s > 0 else ((e, 0, b), (a, 0, b), (c, 0, d), (e, 0, d))), 'rub'); q.quad((a, 0, b), (a, .5, b), (c, .5, d), (c, 0, d), 'rub')
         l = P[-1]; q.quad((min(l[0], x + w / 2 + s * w / 2), 0, l[1]), (max(l[0], x + w / 2 + s * w / 2), 0, l[1]), (max(l[0], x + w / 2 + s * w / 2), 0, top), (min(l[0], x + w / 2 + s * w / 2), 0, top), 'rub')
-        for (a, b), (c, d) in zip(P, P[1:]): q.quad((a - s * -.0, -.06, b), (a + s * .16, -.06, b), (c + s * .16, -.06, d + .06), (c, -.06, d), 'sandstone')
+        cx = x + w / 2 - s * w / 2; A = [((cx + s * w * math.cos(t), z + h + w * .92 * math.sin(t)), (cx + s * (w + .17) * math.cos(t), z + h + (w * .92 + .17) * math.sin(t))) for t in np.linspace(0, math.pi / 3 * 1.03, n)]
+        for (i0, o0), (i1, o1) in zip(A, A[1:]): V = [(i0[0], -.07, i0[1]), (o0[0], -.07, o0[1]), (o1[0], -.07, o1[1]), (i1[0], -.07, i1[1])]; q.quad(*(V if s > 0 else V[::-1]), 'sandstone'); O = [(o0[0], -.07, o0[1]), (o0[0], .02, o0[1]), (o1[0], .02, o1[1]), (o1[0], -.07, o1[1])]; q.quad(*(O if s > 0 else O[::-1]), 'sandstone')
         q.box(x + w / 2 + s * w / 2 - (.0 if s > 0 else .16), x + w / 2 + s * w / 2 + (.16 if s > 0 else 0), -.06, .0, z - .1, z + h, 'sandstone')
     q.box(x - .2, x + w + .2, -.14, 0, z - .22, z - .08, 'sandstone').box(x - .16, x + w + .16, -.12, 0, z - .08, z - .04, 'snow'); G = [mat(f'gl{i}', c, mask=.30, rough=.2, dirt=0) for i, c in enumerate(((.42, .05, .04), (.05, .13, .42), (.45, .30, .04), (.05, .26, .10), (.30, .08, .30)))]; k = 0
     for i in range(4):
         for j in range(12): a, b = x + i * .4, z + j * .42; q.box(a, a + .4, .30, .32, b, b + .42, G[(i * 3 + j * 2 + (i ^ j)) % 5])
     [q.box(x + i * .4 - .018, x + i * .4 + .018, .26, .30, z, z + h + 1.5, 'dark') for i in range(5)]; [q.box(x, x + w, .27, .30, z + j * .42 - .012, z + j * .42 + .012, 'dark') for j in range(12)]; q.box(-.45, .45, -.42, 0, 0, 6.2, 'rub').quad((-.45, -.42, 6.2), (.45, -.42, 6.2), (.45, 0, 7.0), (-.45, 0, 7.0), 'snow'); q.box(0, 6, -.10, 0, 0, .5, 'sandstone').box(0, 6, -.12, 0, 7.7, 8, 'sandstone'); q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.7)
-WALLS = dict(machiya=machiya, machiya_up=machiya_up, temple=temple, shoji=shoji, kawara=kawara, booth=booth, ghost=ghost, boards=boards, fach=fach, fachshop=fachshop, church=church)
+# ---- the town at the highway
+def desert(w, h, seed): begin(w, h, seed); base('peeling_painted_wall', 2.2, .7, 'peeling_painted_wall'); mat('clap', (.60, .60, .60), 'wood_planks_grey', 2.0, mask=1, much=.7, grey=True, bump=.3, dirt=.9); mat('oldwood', (.24, .165, .105), 'weathered_planks', 1.7, dirt=.8, sat=.8); mat('chrome', (.62, .64, .66), rough=.16, metal=.85, dirt=.35); mat('dred', (.46, .030, .028), rough=.25, dirt=.4); mat('dwhite', (.70, .69, .64), 'PaintedPlaster017', 1.6, much=.5, dirt=.6, rough=.4); mat('dteal', (.05, .30, .31), rough=.3, dirt=.5); mat('neon', (1., .10, .22), mask=.6, glow=1.0, dirt=0); mat('neon2', (.10, .75, 1.), mask=.6, glow=.9, dirt=0); mat('sand2', (.42, .30, .19), 'concrete_wall_009', 2.2, dirt=.8, sat=.6); return Made()
+def clapboards(q, x0, x1, z0, z1, m='clap', h=.16, holes=()): # boards that lie on each other
+    z = z0
+    while z < z1 - .01:
+        t = min(z + h, z1); xs = sorted({x0, x1, *[a for b in holes for a in (b[0], b[0] + b[2])]})
+        for a, b in zip(xs, xs[1:]):
+            if any(k[0] <= a + 1e-6 and b <= k[0] + k[2] + 1e-6 and k[1] < (z + t) / 2 < k[1] + k[3] for k in holes): continue
+            q.quad((a, -.030, z), (b, -.030, z), (b, -.004, t), (a, -.004, t), m).quad((a, 0, z), (b, 0, z), (b, -.030, z), (a, -.030, z), m)
+        z += h
+def diner(): # chrome, red stripes, a counter behind long windows
+    q = desert(12, 3.8, 95); q.box(0, 5.4, -.04, .1, 0, .22, 'concrete').box(6.6, 12, -.04, .1, 0, .22, 'concrete').box(0, 5.4, -.02, .1, .22, 1.10, 'dwhite').box(6.6, 12, -.02, .1, .22, 1.10, 'dwhite'); hole(q, 'dwhite', [(.35, 1.10, 4.55, 1.35), (5.45, .10, 1.10, 2.35), (7.10, 1.10, 4.55, 1.35)], .4)
+    for z in (.30, .44, .58): q.box(0, 5.4, -.035, 0, z, z + .055, 'dred').box(6.6, 12, -.035, 0, z, z + .055, 'dred')
+    for a, b in ((0, 5.4), (6.6, 12)): n = round((b - a) / .10); [q.drum(a + (i + .5) * (b - a) / n, -.02, .72, 1.04, .036, 'chrome', 8) for i in range(n)]
+    for x in (.35, 7.10):
+        q.box(x, x + 4.55, .10, .12, 1.10, 2.45, 'glass'); [q.box(x + i * 1.1375 - .03, x + i * 1.1375 + .03, .02, .10, 1.10, 2.45, 'chrome') for i in range(5)]; q.box(x - .06, x + 4.61, -.05, .1, 1.04, 1.12, 'chrome').box(x - .06, x + 4.61, -.05, .1, 2.43, 2.52, 'chrome')
+        for i in range(4): a = x + .14 + i * 1.1375; q.box(a, a + .86, .22, .30, 1.10, 1.62, 'dred').box(a, a + .86, .21, .31, 1.60, 1.66, 'chrome'); q.box(a + .18, a + .70, .06, .09, 2.12, 2.42, 'slat') if i % 2 else None; i in (1, 2) and [q.box(a + .1, a + .76, .085, .092, 2.36 - k * .05, 2.392 - k * .05, 'slat') for k in range(5)]
+    q.box(5.45, 6.55, .30, .33, .1, 2.45, 'glass'); [q.box(u, u + .07, .22, .32, .1, 2.45, 'chrome') for u in (5.45, 5.965, 6.48)]; q.box(5.45, 6.55, .225, .32, .1, .42, 'chrome').box(5.45, 6.55, .225, .32, 2.32, 2.45, 'chrome').box(5.58, 5.94, .19, .22, 1.1, 1.2, 'chrome').box(5.3, 6.7, -.7, 0, 0, .10, 'concrete'); word('OPEN', 6.26, 1.75, .14, 'neon', .20)
+    q.box(0, 12, -.10, .05, 2.62, 3.34, 'dred').box(0, 12, -.13, .05, 2.56, 2.64, 'chrome').box(0, 12, -.13, .05, 3.32, 3.40, 'chrome').box(0, 12, -.30, .05, 3.40, 3.62, 'chrome').box(0, 12, -.32, -.29, 3.46, 3.50, 'neon2').box(0, 12, -.32, -.29, 3.54, 3.57, 'neon').box(0, 12, -.24, .05, 3.62, 3.8, 'dwhite'); word("ROSIE'S DINER", 6, 2.80, .42, 'dwhite', -.13, 5.6); [word(t, x, 2.88, .25, 'yellow', -.12) for t, x in (('PIE', 1.9), ('COFFEE', 10.1))]; q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.6)
+def western(): # false fronts from the time of the horses: a trading post and a saloon
+    q = desert(12, 4.6, 96); w = [(.55, .95, 1.35, 1.55), (2.55, .10, .95, 2.45), (4.05, .95, 1.35, 1.55), (6.75, .85, 1.55, 1.75), (8.60, .10, 1.30, 2.35), (10.20, .85, 1.45, 1.75)]; q.quad((0, .7, 0), (12, .7, 0), (12, .7, 4.6), (0, .7, 4.6), 'dark'); hole(q, 'dark', w, .5, z0=.01, z1=4.59) if 0 else None; clapboards(q, 0, 5.94, 0, 4.6, 'clap', .17, w[:3])
+    for i in range(38): # the saloon: upright boards
+        x = 6.06 + i * .1564; zs = [(0, 4.6)]
+        for h in w[3:]:
+            if h[0] - .001 < x + .078 < h[0] + h[2]: zs = [(0, h[1]), (h[1] + h[3], 4.6)]
+        [q.box(x + .004, x + .152, -.02 + M.R.uniform(-.008, .008), .03, a, b, 'oldwood') for a, b in zs if b - a > .02]
+    for k, a in enumerate(w):
+        x, z, b, h = a; f = 'dwhite' if k < 3 else 'green'
+        if k == 4: q.box(x, x + b, .5, .52, z, z + h, 'dark'); [(q.box(x + s * .66 + .02, x + s * .66 + .62, -.03 + .05 * s, .02 + .05 * s, .62, 1.72, 'wood'), [q.box(x + s * .66 + .08, x + s * .66 + .56, -.05 + .05 * s, -.03 + .05 * s, .70 + i * .09, .76 + i * .09, 'oldwood') for i in range(11)]) for s in (0, 1)]
+        elif k == 1: door(q, x, b, 'oldwood', .22, h=2.05, top=.40)
+        else: window(q, x, z, b, h, f, (1, 1), .14, .06, sill=f, dress='none')
+        q.box(x - .11, x, -.06, .1, z - .05, z + h + .1, f).box(x + b, x + b + .11, -.06, .1, z - .05, z + h + .1, f).box(x - .15, x + b + .15, -.07, .1, z + h, z + h + .14, f)
+    [q.drum(x, -.20, z, z + .30, .085, m, 12, .07) for x, z, m in ((.8, .95, 'terra'), (1.15, .95, 'dteal'), (4.3, .95, 'cream'), (4.65, .95, 'terra'))] if 0 else None
+    q.box(.3, 5.6, -.12, .02, 3.05, 3.85, 'dwhite').box(.25, 5.65, -.15, .02, 3.0, 3.07, 'dred').box(.25, 5.65, -.15, .02, 3.83, 3.90, 'dred'); word('TRADING POST', 2.95, 3.27, .43, 'dred', -.135, 4.9); word('ROCKS  -  SNAKES  -  POSTCARDS', 2.95, 4.05, .20, 'dred', -.07, 5.0); q.box(6.5, 11.6, -.10, .02, 3.05, 3.95, 'black').box(6.45, 11.65, -.13, .02, 3.0, 3.07, 'yellow').box(6.45, 11.65, -.13, .02, 3.93, 4.0, 'yellow'); word('THE DRY WELL', 9.05, 3.30, .46, 'yellow', -.115, 4.7); word('SALOON', 9.05, 4.10, .25, 'dwhite', -.07)
+    q.box(5.94, 6.06, -.09, .03, 0, 4.6, 'oldwood').box(-.06, .06, -.09, .03, 0, 4.6, 'dwhite').box(0, 12, -.22, .03, 4.44, 4.6, 'oldwood'); [q.box(x, x + .10, -.20, .03, 4.18, 4.44, 'oldwood') for x in np.arange(.3, 12, .75)]; q.box(7.2, 8.35, -.75, -.40, .42, .48, 'oldwood'); [q.box(x, x + .07, -.72, -.44, 0, .42, 'oldwood') for x in (7.3, 8.2)]; [q.drum(x, -.45, 0, .82, .27, 'oldwood', 16, .27) or [q.drum(x, -.45, z, z + .04, .278, 'steel', 16) for z in (.12, .62)] for x in (5.35,)]; notes(q, 4.25, 1.3, 3); word('ICE', 1.22, 2.05, .2, 'neon2', .10); word('BEER', 10.92, 2.05, .24, 'neon', .10); q.put((-1, 0, 1), (0,)); return dict(floor=True, much=1.)
+def garagefront(): # somebody mends cars here
+    q = desert(12, 4.2, 97); mat('block', (.56, .56, .56), 'whitewashed_brick', 2.6, mask=1, much=.8, grey=True, bump=.6, dirt=1.); hole(q, 'block', [(.6, 0, 3.1, 3.0), (4.4, 0, 3.1, 3.0), (8.35, .95, 2.0, 1.45), (10.65, .05, 1.0, 2.3)], .4)
+    for k, x in enumerate((.6, 4.4)): # one door shut, one half open
+        up = 0 if k == 0 else 1.65; n = 5
+        for i in range(n): z = up + i * .6; z < 3.0 and (q.box(x, x + 3.1, .10, .14, z + .012, min(z + .588, 3), 'dteal'), [q.box(x + .10 + j * .74, x + .72 + j * .74, .085, .10, z + .12, min(z + .48, 3), 'glass' if i == 2 else 'dteal') for j in range(4)])
+        q.box(x, x + 3.1, 1.9, 1.95, 0, 3, 'dark'); k and (q.box(x + .3, x + 2.8, 1.5, 1.85, .82, .88, 'oldwood'), [scan('old_tyre', x + .55 + j * .62, 1.3, .0 + .22 * i, 20 * i, .95) for j in range(2) for i in range(3)], q.box(x + 1.9, x + 2.8, 1.35, 1.8, 0, .95, 'red'), [q.box(x + 1.95, x + 2.75, 1.33, 1.36, .12 + i * .2, .27 + i * .2, 'steel') for i in range(4)])
+    window(q, 8.35, .95, 2.0, 1.45, 'dwhite', (1, 1), .16, .06, dress='blind'); door(q, 10.65, 1.0, 'dwhite', .2, h=2.0, top=.35); q.box(0, 12, -.05, .0, 3.14, 3.86, 'dwhite').box(0, 12, -.07, .0, 3.10, 3.16, 'dred').box(0, 12, -.07, .0, 3.84, 3.90, 'dred'); word('MACS GARAGE', 4.0, 3.32, .44, 'dred', -.065, 6.4); word('TYRES  TOWING  PRAYERS', 9.7, 3.40, .23, 'black', -.065, 4.2); [scan('old_tyre', 7.92, -.35, .21 * i, 35 * i, .95) for i in range(4)]; [lamp(q, x, 3.0) for x in (4.05, 8.0)]; scan('barrel_03', 11.80, -.42, 0, 30, .95) if (LIB / 'ph/barrel_03').exists() else None; decal(1.2, 0, 2.2, .5, 'Leaking003', .5) if 0 else None; q.box(0, 12, -.09, .0, 3.98, 4.2, 'steel'); q.put((-1, 0, 1), (0,)); return dict(floor=True, much=1.)
+
+# ---- the race track
+def pits(): # two boxes, open: tyres, tools, a wall with the colours of the team
+    q = desert(12, 4.2, 98); mat('pwhite', (.72, .73, .74), rough=.35, dirt=.35); mat('pgrey', (.16, .17, .18), rough=.5, dirt=.3); mat('floor', (.30, .31, .32), rough=.25, dirt=.1); T = (('dred', 'dwhite', 'KRONE RACING'), ('blue', 'yellow', 'TEAM NORDLYS')); q.box(0, 12, -1, 4.6, -.05, 0, 'floor').box(0, 12, 4.5, 4.6, 0, 4.2, 'pwhite').box(0, 12, 0, 4.6, 3.06, 3.1, 'pwhite'); [q.box(1.2 + i * 2.4, 2.4 + i * 2.4, .9, 3.6, 3.03, 3.06, 'light2') for i in range(5)] if mat('light2', (1, 1, 1), mask=.6, glow=1.6, dirt=0) else None
+    for k, (a, b, t) in enumerate(T):
+        x = k * 6.0; q.box(x - .22, x + .22, -.12, 4.5, 0, 4.2, 'pwhite').box(x - .23, x + .23, -.14, -.11, 0, 3.05, a); q.box(x + .25, x + 5.75, 4.40, 4.5, 0, 2.7, a).box(x + .25, x + 5.75, 4.38, 4.41, 1.6, 1.95, b); word(t, x + 3, 2.05, .42, b, 4.37, 4.6); q.box(x + .22, x + 5.78, -.02, .10, 2.74, 3.06, 'steel'); [q.box(x + .22, x + 5.78, -.03, -.01, 2.76 + i * .06, 2.79 + i * .06, 'alu') for i in range(5)]
+        for i in range(3): # tyres on a rack, tools
+            [(q.drum(x + .85 + j * .62, 3.9, .02 + i * .30, .30 + i * .30, .29, 'black', 20), q.drum(x + .85 + j * .62, 3.9, .22 + i * .30, .25 + i * .30, .296, 'yellow' if i % 2 else 'dred', 20)) for j in range(3)]
+        q.box(x + 3.3, x + 4.5, 3.5, 4.1, 0, 1.0, b).box(x + 3.25, x + 4.55, 3.45, 4.15, 1.0, 1.05, 'steel'); [q.box(x + 3.35, x + 4.45, 3.46, 3.50, .10 + i * .22, .27 + i * .22, 'alu') for i in range(4)]; q.box(x + 4.8, x + 5.6, 3.6, 4.2, 0, 1.5, 'pgrey').box(x + 4.88, x + 5.52, 3.57, 3.6, .85, 1.38, 'neon2'); q.box(x + 1.2, x + 4.8, 1.2, 1.24, .004, .012, b).box(x + 1.2, x + 1.24, 1.2, 4.0, .004, .012, b).box(x + 4.76, x + 4.8, 1.2, 4.0, .004, .012, b)
+    q.box(0, 12, -.20, .02, 3.1, 3.18, 'pgrey').box(0, 12, -.16, .02, 3.18, 4.02, 'pwhite').box(0, 6, -.17, .02, 3.86, 3.92, 'dred').box(6, 12, -.17, .02, 3.86, 3.92, 'blue').box(0, 12, -.20, .02, 4.02, 4.2, 'pgrey'); word('1', .75, 3.32, .5, 'dred', -.17); word('KRONE', 3.3, 3.36, .42, 'dred', -.17); word('2', 6.75, 3.32, .5, 'blue', -.17); word('NORDLYS', 9.4, 3.36, .42, 'blue', -.17); q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.2)
+def crowd(): # whoever has come to watch: put together from the people of tools/coast/plants.py (folk=<their pictures>), six rows on blue seats
+    G = pathlib.Path(ARG['folk']); g = np.random.default_rng(5); n = 1024; W_, H_ = 12., 4.8; out = np.zeros((n, n, 3), np.float32); y, x = np.mgrid[0:n, 0:n].astype(np.float32); X, Z = x / n * W_, (1 - y / n) * H_; row = Z / .8; f = row % 1; out[:] = np.array([.16, .165, .17]); seat = (np.abs((X / .5) % 1 - .5) < .43) & (f > .02) & (f < .62); out[seat] = np.array([.035, .085, .22]); out *= (.35 + .65 * np.clip(f * 1.6, 0, 1))[..., None]; pics = []
+    for kind in ('sit_a', 'sit_b', 'folk_a', 'folk_b', 'folk_c', 'folk_d', 'folk_e'):
+        for v in (0, 1, 7) if kind[0] == 'f' else (0, 1, 5):
+            for q in G.glob(f'{kind}-{v}-*.npz'): z = np.load(q); al = z['own'][..., 3]; pics.append((np.clip(z['own'][..., :3], 0, 1) * (z['above'] * .75 + z['front'] * .45)[..., None] / np.maximum(al, 1e-3)[..., None], al, float(z['wide']), float(z['high']), kind[0] == 'f'))
+    for r in range(5, -1, -1):
+        for k in range(24):
+            if g.random() < .13: continue
+            c, al, w, h, up = pics[g.integers(len(pics))]
+            if up and g.random() < .72: c, al, w, h, up = pics[g.integers(6)]
+            pw, ph = max(8, round(w / W_ * n)), max(8, round(h / H_ * n)); im = np.dstack([c, al]); im = np.stack([np.asarray(Image.fromarray(im[..., j].astype(np.float32), 'F').resize((pw, ph), Image.LANCZOS)) for j in range(4)], -1); im = np.clip(im, 0, 1); im = im[:, ::-1] if g.random() < .5 else im; R_, G_, B_ = im[..., 0], im[..., 1], im[..., 2]; cloth = np.clip(np.maximum((B_ - R_ * .80) / (R_ * .2 + .01), (G_ - R_ * 1.0) / (R_ * .2 + .01)), 0, 1)[..., None]; lum = im[..., :3].max(-1, keepdims=True); shirt = np.array(((.75, .08, .06), (.78, .76, .72), (.80, .50, .04), (.05, .05, .06), (.06, .22, .62), (.80, .28, .04), (.10, .42, .16), (.40, .42, .44), (.55, .08, .30))[g.integers(9)]); im[..., :3] = im[..., :3] * (1 - cloth) + lum / max(.05, float((lum * cloth).sum() / (cloth.sum() + 1e-6))) * shirt * .42 * cloth; # other shirts for everybody
+            cx = round((.25 + k * .5 + g.uniform(-.08, .08)) / W_ * n) - pw // 2; foot = round((1 - (r * .8 + (.02 if up else -.18)) / H_) * n); t = foot - ph
+            for ox in (-n, 0, n):
+                a, b, c0, d = max(cx + ox, 0), min(cx + ox + pw, n), max(t, 0), min(foot, n)
+                if a < b and c0 < d: p = im[c0 - t:d - t, a - cx - ox:b - cx - ox]; k_ = p[..., 3:]; k_ = np.clip(k_ * 1.3 - .15, 0, 1); q = out[c0:d, a:b]; out[c0:d, a:b] = q * (1 - k_) + np.clip(p[..., :3], 0, 1) * k_
+    Image.fromarray((np.sqrt(np.clip(out / 1.09, 0, 1)) * 255).astype(np.uint8)).save(OUT / 'crowd.color.png'); Image.fromarray(np.full((n, n), 150, np.uint8)).save(OUT / 'crowd.mask.png'); Image.fromarray(np.full((n, n), 85, np.uint8)).save(OUT / 'crowd.relief.png'); print('crowd: done', flush=True)
+WALLS = dict(machiya=machiya, machiya_up=machiya_up, temple=temple, shoji=shoji, kawara=kawara, booth=booth, ghost=ghost, boards=boards, fach=fach, fachshop=fachshop, church=church, diner=diner, western=western, garagefront=garagefront, pits=pits)
+if 'folk' in ARG: WALLS['crowd'] = crowd
 if __name__ == '__main__':
     for name, f in WALLS.items():
         if ONLY and name not in ONLY: continue
+        if name == 'crowd': crowd(); continue
         try: finish(name, **f())
         except Exception as e: import traceback; traceback.print_exc(); print(name, 'FAILED', e, flush=True)
