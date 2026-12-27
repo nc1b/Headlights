@@ -26,7 +26,7 @@ def walkup(): # yellow brick, windows in pairs, a band of patterned bricks
         q.box(0, 10, -.06, 0, z + 3.18, z + 3.30, 'stone')
     cooler(q, .85, 4.15); cooler(q, 7.25, .85); spout(q, 5.15, 0, 6.6, 'green'); wire(q, (8.4, 0), (8.42, 6.6)); q.put((-1, 0, 1), (-1, 0, 1)); return dict(much=.7)
 def brownstone(): # one house, three windows wide, everything carved
-    begin(6, 7.2, 53); base(); mat('wall', (.60, .60, .60), 'concrete_wall_009', 2.6, mask=1, much=.55, grey=True, bump=.3); mat('clean', (.66, .66, .66), 'concrete_wall_009', 2.2, mask=1, much=.6, grey=True, bump=.25); mat('brown', (.060, .040, .030), rough=.5, dirt=.3); q = Made(); at = [(x, z + .75, 1.06, 2.15) for z in (0, 3.6) for x in (.52, 2.47, 4.42)]; hole(q, 'wall', at, .32)
+    begin(6, 7.2, 53); base('concrete_wall_009', 2.6, .55, 'concrete_wall_009'); mat('brown', (.060, .040, .030), rough=.5, dirt=.3); q = Made(); at = [(x, z + .75, 1.06, 2.15) for z in (0, 3.6) for x in (.52, 2.47, 4.42)]; hole(q, 'wall', at, .32)
     for i, a in enumerate(at):
         x, z, w, h = a; window(q, *a, 'brown', (0, 1), .22, .065, sill=None, dress=('pair', 'sheer', 'none', 'blind', 'pair', 'left')[i]); q.box(x - .17, x, -.07, 0, z - .1, z + h, 'clean').box(x + w, x + w + .17, -.07, 0, z - .1, z + h, 'clean').box(x - .24, x + w + .24, -.13, 0, z + h, z + h + .20, 'clean').box(x - .32, x + w + .32, -.26, 0, z + h + .20, z + h + .30, 'clean').box(x - .2, x + w + .2, -.17, 0, z - .16, z - .05, 'clean')
         for u in (x - .13, x + w + .03): q.box(u, u + .10, -.20, 0, z + h - .06, z + h + .20, 'clean').box(u, u + .10, -.12, 0, z - .34, z - .16, 'clean')
@@ -104,7 +104,7 @@ def bank():
     for x in (0, 3.9, 8.1): q.drum(x, -.12, .42, 3.28, .33, 'clean', 26, .285).box(x - .42, x + .42, -.52, .1, 0, .30, 'clean').box(x - .38, x + .38, -.48, .1, .30, .42, 'clean').box(x - .40, x + .40, -.50, .1, 3.28, 3.44, 'clean'); [q.box(x + math.cos(a) * .335 - .014, x + math.cos(a) * .335 + .014, -.12 + math.sin(a) * .335 - .014, -.12 + math.sin(a) * .335 + .014, .5, 3.2, 'dark') for a in np.linspace(-2.9, -.24, 9)]
     q.box(0, 12, -.52, 0, 3.44, 3.86, 'clean').box(0, 12, -.66, 0, 3.86, 4.0, 'clean').box(0, 12, -.74, 0, 4.0, 4.2, 'clean'); [q.box(i * .30, i * .30 + .15, -.60, -.5, 3.78, 3.86, 'clean') for i in range(40)]; word('HARBOR SAVINGS BANK', 6, 3.53, .27, 'gold', -.535, 6.4); [lamp(q, x, 2.3) for x in (4.3, 7.7)]; q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.6)
 def stoop(): # two brownstones side by side: the doors are up a stair, which the game puts in front of them
-    q = ground('concrete_pavers', (.36, .35, .32), 'worn_plaster_wall', 64); mat('wall', (.60, .60, .60), 'concrete_wall_009', 2.6, mask=1, much=.55, grey=True, bump=.3); mat('clean', (.66, .66, .66), 'concrete_wall_009', 2.2, mask=1, much=.6, grey=True, bump=.25); mat('brown', (.060, .040, .030), rough=.5, dirt=.3); w = []
+    q = ground('concrete_pavers', (.36, .35, .32), 'concrete_wall_009', 64, much=.55, trim='concrete_wall_009'); mat('brown', (.060, .040, .030), rough=.5, dirt=.3); w = []
     for h in (0, 6): w += [(h + .55, 1.45, 1.1, 2.2), (h + 2.35, 1.45, 1.1, 2.2), (h + 4.25, 1.2, 1.15, 2.6), (h + .6, .18, 1.0, .72), (h + 2.4, .18, 1.0, .72)]
     hole(q, 'wall', w, .4)
     for i, a in enumerate(w):

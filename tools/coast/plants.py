@@ -1,4 +1,4 @@
-"""Palms, hedges, flowers and the people of the coast city -> assets/coast.bin, coast.webp, coast-light.webp, in the same form as the pictures of the wood (tools/rally/flora/).      <python with bpy> tools/coast/plants.py assets folk=<what people.mjs wrote> [keep=<folder>] [only=palm_tall] [--look folder]
+"""Palms, hedges, flowers and the people of the coast city -> assets/coast.bin, coast.webp, coast-light.webp, in the same form as the pictures of the wood (tools/rally/flora/).      <python with bpy> tools/coast/plants.py assets folk=<what people.mjs wrote> [keep=<folder>] [only=palm_tall] [set=grove] [--look folder]
 Every plant is built from single leaves and photographed from the side three times: its own colours, how much light from above each point gets, how much of the light of lamps beside the eye it throws back.
 People (people.mjs) are photographed from eight sides, so that they look where they should whoever goes past. keep: pictures that are there already are not taken again."""
 import json, math, pathlib, random, sys
@@ -86,7 +86,8 @@ def person(name, k, n):
     a = math.pi - k / n * math.tau; p = np.stack([p[:, 0] * math.cos(a) + p[:, 1] * math.sin(a), -p[:, 0] * math.sin(a) + p[:, 1] * math.cos(a), p[:, 2]], 1); L = Leaves(); L.v = p.tolist(); L.f = f.tolist(); L.corner = c[f].reshape(-1, 3); L.uv = np.stack([uv[:, 0], 1 - (q['cut'] + np.clip(uv[:, 1], .004, .996)) / 10], 1)[f].reshape(-1, 2); L.hair = (z[f] == 7).all(1); return L
 SIZE = {'folk': (8, 100, 208, .95, 1.95), 'walk': (8, 112, 208, 1.10, 1.95), 'sit': (6, 136, 140, 1.36, 1.40), 'lie': (4, 208, 84, 2.08, .84)} # sides, size of the picture, metres
 GREEN = [('palm_tall', 4, 240, 800, 1), ('palm_royal', 4, 420, 736, 1), ('palm_coco', 4, 500, 600, 1), ('palm_low', 2, 256, 176, 0), ('bush_a', 2, 220, 140, 0), ('bush_b', 2, 220, 140, 0), ('bush_c', 2, 220, 140, 0), ('hedge', 2, 256, 116, 0), ('agave', 2, 176, 96, 0), ('bed_a', 2, 220, 80, 0), ('bed_b', 2, 220, 80, 0)] # name, pictures, size of each; 1 = a tree, 2 = somebody. green.py has made the shapes and taken the pictures: they lie in keep=
-PLANTS = [(n, None, *q) for n, *q in GREEN]
+SET = ARG('set') or 'coast' # grove: what tools/grove/trees.py has made, listed in <keep>/list.json
+PLANTS = [(n, None, *q) for n, *q in (GREEN if SET == 'coast' else json.loads((KEEP / 'list.json').read_text()))]
 PLANTS += [(k, None, *SIZE[k.split('_')[0]][:3], 2) for k in sorted(FOLK, key=lambda k: (-SIZE[k.split('_')[0]][2], k))]
 
 def shoot(L, wide, high, w, h):
@@ -132,5 +133,5 @@ for _ in range(6): # colour runs on into what is clear, so that no dark rim come
     empty = (im[..., 3] < 8) & (im[..., :3].sum(2) == 0); s = np.zeros((*im.shape[:2], 3), np.float32); n = np.zeros(im.shape[:2], np.float32)
     for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)): m = np.roll(im, (dy, dx), (0, 1)); ok = (m[..., :3].sum(2) > 0) & empty; s += m[..., :3] * ok[..., None]; n += ok
     got = empty & (n > 0); im[got, :3] = (s[got] / n[got][:, None]).astype(np.uint8)
-Image.fromarray(im, 'RGBA').save(OUT / 'coast.webp', quality=88, method=6, exact=True, alpha_quality=90); Image.fromarray((light[:H2 // 2] * 255).clip(0, 255).astype(np.uint8)).convert('RGB').save(OUT / 'coast-light.webp', quality=80, method=6); (OUT / 'coast.bin').write_text(json.dumps({'size': [W, H2], 'kinds': kinds}, separators=(',', ':'))); (OUT / '_plant.exr').unlink(missing_ok=True); print([(f, (OUT / f).stat().st_size // 1024) for f in ('coast.webp', 'coast-light.webp', 'coast.bin')], H2)
-if LOOK: big = lambda v: np.kron(v, np.ones((2, 2)))[..., None] ** 2; c = (im[..., :3] / 255.) ** 2.2 * .7; o = c * (big(light[:H2 // 2, :W // 2]) * .9 + big(light[:H2 // 2, W // 2:W]) * .5) * 2.2; q = im[..., 3:] / 255.; Image.fromarray(((o * q + np.array([.32, .45, .62]) * (1 - q)).clip(0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(LOOK / 'coast.jpg', quality=90)
+Image.fromarray(im, 'RGBA').save(OUT / f'{SET}.webp', quality=88, method=6, exact=True, alpha_quality=90); Image.fromarray((light[:H2 // 2] * 255).clip(0, 255).astype(np.uint8)).convert('RGB').save(OUT / f'{SET}-light.webp', quality=80, method=6); (OUT / f'{SET}.bin').write_text(json.dumps({'size': [W, H2], 'kinds': kinds}, separators=(',', ':'))); (OUT / '_plant.exr').unlink(missing_ok=True); print([(f, (OUT / f).stat().st_size // 1024) for f in (f'{SET}.webp', f'{SET}-light.webp', f'{SET}.bin')], H2)
+if LOOK: big = lambda v: np.kron(v, np.ones((2, 2)))[..., None] ** 2; c = (im[..., :3] / 255.) ** 2.2 * .7; o = c * (big(light[:H2 // 2, :W // 2]) * .9 + big(light[:H2 // 2, W // 2:W]) * .5) * 2.2; q = im[..., 3:] / 255.; Image.fromarray(((o * q + np.array([.32, .45, .62]) * (1 - q)).clip(0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(LOOK / f'{SET}.jpg', quality=90)

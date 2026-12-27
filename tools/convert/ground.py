@@ -1,11 +1,11 @@
-"""All kinds of ground -> assets/ground.bin (an album as tools/facades/pack.py writes it): one WebP of 2048 x 1024 for each, on the left its colours, on the right how high each point lies.      python3 -I tools/convert/ground.py <rallybench/public/assets> <folder with scans: ph/, acg/> <folder with older downloads> <folder of tools/coast/leaves.py> assets
+"""All kinds of ground -> assets/ground.bin (an album as tools/facades/pack.py writes it): one WebP of 2048 x 1024 for each, on the left its colours, on the right how high each point lies.      python3 -I tools/convert/ground.py <rallybench/public/assets> <folder with scans: ph/, acg/> <folder with older downloads> <folder of tools/coast/leaves.py and tools/grove/leaves.py> assets [only=sakura,maple]
 rb: from RallyBench (CC BY 4.0); ph: scans of polyhaven.com (CC0); made: put together here from such scans. The game takes only those that a land needs (src/world/lands.js)."""
 import io, json, pathlib, struct, sys
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFilter
 RB, LIB, OLD, LEAF, OUT = map(pathlib.Path, sys.argv[1:6]); N = 1024
-LAYERS = [('litter', 'rb:0'), ('moss', 'rb:1'), ('turf', 'rb:2'), ('mud', 'rb:3'), ('gravel', 'rb:4'), ('needles', 'rb:5'), ('tarmac', 'agg'), ('snow', 'ph:snow_02'), ('sand', 'ph:red_sand'), ('cracked', 'ph:cracked_red_ground'), ('burnt', 'ph:burned_ground_01'), ('rock', 'ph:rock_face_03'), ('paving', 'ph:concrete_pavement_02'), ('soil', 'ph:farm_soil'), ('drygrass', 'ph:withered_grass'), ('barkSpruce', 'bark:0'), ('barkBirch', 'bark:1'), ('barkRock', 'bark:5'), ('barkWood', 'bark:7'), ('stones', 'ph:red_laterite_soil_stones'), ('beach', 'made:beach'), ('slabs', 'made:slabs'), *((n, 'leaf:' + n) for n in ('palmbark', 'palmring', 'fronds', 'fans', 'twigs', 'blooms', 'crag', 'stumps', 'granite', 'quiver'))] # the last four: tools/coast/scans.py
+LAYERS = [('litter', 'rb:0'), ('moss', 'rb:1'), ('turf', 'rb:2'), ('mud', 'rb:3'), ('gravel', 'rb:4'), ('needles', 'rb:5'), ('tarmac', 'agg'), ('snow', 'ph:snow_02'), ('sand', 'ph:red_sand'), ('cracked', 'ph:cracked_red_ground'), ('burnt', 'ph:burned_ground_01'), ('rock', 'ph:rock_face_03'), ('paving', 'ph:concrete_pavement_02'), ('soil', 'ph:farm_soil'), ('drygrass', 'ph:withered_grass'), ('barkSpruce', 'bark:0'), ('barkBirch', 'bark:1'), ('barkRock', 'bark:5'), ('barkWood', 'bark:7'), ('stones', 'ph:red_laterite_soil_stones'), ('beach', 'made:beach'), ('slabs', 'made:slabs'), *((n, 'leaf:' + n) for n in ('palmbark', 'palmring', 'fronds', 'fans', 'twigs', 'blooms', 'crag', 'stumps', 'granite', 'quiver', 'sakura', 'maple')), ('petals', 'made:petals')] # the last four: tools/coast/scans.py
 def scan(name):
     d = LIB / 'ph' / name
     if d.exists(): c, h = d / 'diff.jpg', next(iter([*d.glob('disp.*')]), None)
@@ -37,6 +37,9 @@ def slabs():
     for _ in range(70): X, Y, s = r.random() * N, r.random() * N, r.uniform(1.4, 4.6); q.ellipse((X - s, Y - s * r.uniform(.7, 1), X + s, Y + s), fill=int(r.uniform(50, 210)))
     gum = 1 - .50 * np.asarray(im.filter(ImageFilter.GaussianBlur(.8))) / 255.; stain = 1 - .34 * np.clip(waves(5, 12) * 2.4 - 1.35, 0, 1) - .22 * np.clip(big * 2 - 1.1, 0, 1); c = np.asarray(Image.open(LIB / 'ph/asphalt_02/diff.jpg').convert('L').resize((N, N), Image.LANCZOS)).astype(np.float32); c = np.clip((soft(c, 12) - c - 26) / 40, 0, 1); c = np.roll(np.rot90(c), (190, 420), (0, 1)); c[:, :cut[1]] = 0; c[:cut[1]] = 0; crack = 1 - .8 * c
     l = (g * joint * gum * stain * crack)[..., None] * tone * np.array([.335, .315, .285]) * r.normal(1, .02, (N, N, 1)); return l.clip(0, 1) ** (1 / 2.2) * 255, joint * 200 + (g - 1) * 40 - c * 90
+def petals():
+    """Moss under a cherry, 2.4 m of it, with what the wind has shaken down (tools/grove/leaves.py)."""
+    im = Image.open(RB / 'stage/tex/tile_c.avif').crop((0, 1024, 1024, 2048)); a = np.asarray(im).astype(np.float32); c, h = (a[:, :, :3] / 255) ** 2.2 * np.array([.62, .92, .55]), a[:, :, 3]; p = np.asarray(Image.open(LEAF / 'petals.png')).astype(np.float32) / 255; k = p[..., 3:]; sh = np.roll(k, (2, 2), (0, 1)); c = c * (1 - .45 * sh * (1 - k)) * (1 - k) + p[..., :3] ** 2.2 * .52 * k; return c.clip(0, 1) ** (1 / 2.2) * 255, norm(h) * .8 + k[..., 0] * 60
 def layer(spec):
     kind, _, name = spec.partition(':')
     if kind == 'leaf': im = np.asarray(Image.open(LEAF / f'{name}.png')); return np.concatenate([im[:, :, :3], np.repeat(im[:, :, 3:] if name[:4] != 'palm' else (40 + norm(im[:, :, 3].astype(np.float32)) * .84)[..., None].astype(np.uint8), 3, 2)], 1) # clear where there is no leaf
@@ -47,9 +50,13 @@ def layer(spec):
     else: c = np.asarray(Image.open(RB / 'stage/tex/road_agg_c.avif').convert('RGB').resize((N, N), Image.LANCZOS)).astype(np.float32); h = np.asarray(Image.open(RB / 'stage/tex/road_agg_n.avif').resize((N, N), Image.LANCZOS)).astype(np.float32)[:, :, 3]
     return np.concatenate([c, np.repeat((40 + norm(h) * .84)[..., None], 3, 2)], 1).clip(0, 255).astype(np.uint8)
 if __name__ == '__main__':
-    def one(l): a = layer(l[1]); f = io.BytesIO(); Image.fromarray(a).save(f, 'WEBP', quality=84, method=6); return l[0], a, f.getvalue()
+    NEW = next((a[5:].split(',') for a in sys.argv if a.startswith('only=')), None); old = {}
+    if NEW: d = (OUT / 'ground.bin').read_bytes(); n = struct.unpack('<I', d[4:8])[0]; H = json.loads(d[8:8 + n]); old = {f: (d[8 + n + at:8 + n + at + size], H['meta']['means'][f]) for f, at, size in H['files'] if f not in NEW} # the others stay as they are
+    def one(l):
+        if l[0] in old: return l[0], None, old[l[0]][0]
+        a = layer(l[1]); f = io.BytesIO(); Image.fromarray(a).save(f, 'WEBP', quality=84, method=6); return l[0], a, f.getvalue()
     with ThreadPoolExecutor(3) as ex: done = list(ex.map(one, LAYERS))
     at, files = 0, []
     for n, _, b in done: files.append([n, at, len(b)]); at += len(b)
-    means = {n: [round(float(((a[:, :N, k] / 255.) ** 2.2).mean()), 4) for k in range(3)] for n, a, _ in done}; head = json.dumps(dict(meta=dict(means=means), files=files), separators=(',', ':')).encode(); (OUT / 'ground.bin').write_bytes(b'HPP1' + struct.pack('<I', len(head)) + head + b''.join(b for _, _, b in done)); print('ground.bin', (OUT / 'ground.bin').stat().st_size // 1024, 'kB;', ', '.join(f'{n} {len(b) // 1024}' for n, _, b in done))
-    if len(sys.argv) > 6: s = Image.new('RGB', (1792, 1024)); [s.paste(Image.fromarray(a[:, :N]).resize((256, 256), Image.LANCZOS), (i % 7 * 256, i // 7 * 256)) for i, (_, a, _) in enumerate(done)]; s.save(sys.argv[6], quality=88)
+    means = {n: old[n][1] if a is None else [round(float(((a[:, :N, k] / 255.) ** 2.2).mean()), 4) for k in range(3)] for n, a, _ in done}; head = json.dumps(dict(meta=dict(means=means), files=files), separators=(',', ':')).encode(); (OUT / 'ground.bin').write_bytes(b'HPP1' + struct.pack('<I', len(head)) + head + b''.join(b for _, _, b in done)); print('ground.bin', (OUT / 'ground.bin').stat().st_size // 1024, 'kB;', ', '.join(f'{n} {len(b) // 1024}' for n, _, b in done))
+    if len(sys.argv) > 6 and not NEW: s = Image.new('RGB', (1792, 1024)); [s.paste(Image.fromarray(a[:, :N]).resize((256, 256), Image.LANCZOS), (i % 7 * 256, i // 7 * 256)) for i, (_, a, _) in enumerate(done)]; s.save(sys.argv[6], quality=88)

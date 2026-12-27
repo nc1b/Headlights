@@ -1,8 +1,8 @@
 // The pictures of all plants (tools/flora/: trees and undergrowth of RallyBench, CC BY 4.0, @matthewabides, photographed from the side) made ready for the drawing engines, in the colours of a land.
 import { bytes, picture } from '../core/pack.js';
 const SIZES = 5, sheet = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-/** All sets of pictures: the wood, and the palms and hedges of the coast (tools/coast/plants.py). */
-export const loadFlora = (soft) => Promise.all(['flora', 'coast'].map((name) => loadSet(name, soft)));
+/** All sets of pictures: the wood, the palms and hedges of the coast, the trees of the newer lands (tools/coast/plants.py). */
+export const loadFlora = (soft) => Promise.all(['flora', 'coast', 'grove-far'].map((name) => loadSet(name, soft)));
 /** The set that has pictures of this plant. */
 export const setOf = (F, name) => F.find((s) => s.meta.kinds[name]);
 /** Bark in the colours of weather: dead wood goes grey, and the peeling tops of old pines are not that orange. Only where a point is wood (the third part of the light says how much light a point lets through). */

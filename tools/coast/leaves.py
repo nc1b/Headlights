@@ -76,9 +76,10 @@ MAKE = {
     'twigs': lambda r: four(twigs(r, 'LeafSet002', 62, .110, .25, (.72, .86, .70)), twigs(r, 'LeafSet002', 46, .130, .30, (.90, 1.0, .80)), twigs(r, 'LeafSet022', 120, .075, .17, (.62, .70, .58)), twigs(r, 'LeafSet024', 190, .070, .105, (.60, .74, .55))),
     'blooms': lambda r: four(twigs(r, 'LeafSet024', 150, .068, .10, (.55, .70, .5), .9, (120, .080, [(.80, .05, .30), (.90, .12, .42), (.62, .03, .28)])), twigs(r, 'LeafSet022', 95, .07, .16, (.6, .7, .55), .9, (54, .120, [(1.0, .34, .03), (1.0, .52, .05), (.90, .20, .03)])), twigs(r, 'LeafSet002', 46, .11, .25, (.75, .85, .7), .9, (54, .100, [(1, 1, 1), (.95, .92, .85)])), agave(r)),
     'palmbark': None, 'palmring': None}
-for name, make in MAKE.items():
-    if ONLY and name not in ONLY: continue
-    if make: save(name, make(random.Random(name)))
-    else: # as they are; the one from the scan with the light rings loses its dark hole
-        im = Image.open(LIB / 'ph' / {'palmbark': 'palm_bark', 'palmring': 'palm_tree_bark'}[name] / 'diff.jpg').convert('RGB'); w, h = im.size; im = im.crop((0, h // 2, w, h)) if h > w else im; a = np.asarray(im.resize((N, N), Image.LANCZOS)).astype(np.float32); H = Image.open(LIB / 'ph' / {'palmbark': 'palm_bark', 'palmring': 'palm_tree_bark'}[name] / 'disp.jpg').convert('L'); H = H.crop((0, h // 2, w, h)) if h > w else H; d = np.asarray(H.resize((N, N), Image.LANCZOS)).astype(np.float32); low = ndimage.gaussian_filter(a.mean(2), 90, mode='wrap'); a = a * (low.mean() / low)[..., None] ** .7; hole = ndimage.gaussian_filter((ndimage.gaussian_filter(a.mean(2), 5, mode='wrap') < 78).astype(np.float32) if name == 'palmring' else np.zeros((N, N), np.float32), 7, mode='wrap')[..., None]; hole = np.clip(hole * 4, 0, 1); a = a * (1 - hole) + np.roll(a, (0, 430), (0, 1)) * hole; # a scar would come back every metre and a half
-        Image.fromarray(np.dstack([a.clip(0, 255), np.clip(d, 1, 255)]).astype(np.uint8), 'RGBA').save(OUT / f'{name}.png'); print(name, flush=True)
+if __name__ == '__main__':
+    for name, make in MAKE.items():
+        if ONLY and name not in ONLY: continue
+        if make: save(name, make(random.Random(name)))
+        else: # as they are; the one from the scan with the light rings loses its dark hole
+            im = Image.open(LIB / 'ph' / {'palmbark': 'palm_bark', 'palmring': 'palm_tree_bark'}[name] / 'diff.jpg').convert('RGB'); w, h = im.size; im = im.crop((0, h // 2, w, h)) if h > w else im; a = np.asarray(im.resize((N, N), Image.LANCZOS)).astype(np.float32); H = Image.open(LIB / 'ph' / {'palmbark': 'palm_bark', 'palmring': 'palm_tree_bark'}[name] / 'disp.jpg').convert('L'); H = H.crop((0, h // 2, w, h)) if h > w else H; d = np.asarray(H.resize((N, N), Image.LANCZOS)).astype(np.float32); low = ndimage.gaussian_filter(a.mean(2), 90, mode='wrap'); a = a * (low.mean() / low)[..., None] ** .7; hole = ndimage.gaussian_filter((ndimage.gaussian_filter(a.mean(2), 5, mode='wrap') < 78).astype(np.float32) if name == 'palmring' else np.zeros((N, N), np.float32), 7, mode='wrap')[..., None]; hole = np.clip(hole * 4, 0, 1); a = a * (1 - hole) + np.roll(a, (0, 430), (0, 1)) * hole; # a scar would come back every metre and a half
+            Image.fromarray(np.dstack([a.clip(0, 255), np.clip(d, 1, 255)]).astype(np.uint8), 'RGBA').save(OUT / f'{name}.png'); print(name, flush=True)

@@ -1,0 +1,117 @@
+"""Walls for the lands outside the towns: a village on a mountain pass, a fairground, a highway town, a village in the snow, a race track; and the tiles of their roofs. Made exactly like those in make.py, with its tools.      <python with bpy> tools/facades/country.py <folder with scans> <out> [only=...] [threads=3] [samples=96]
+Every name on a sign is invented. A roof is seen from straight above its slope."""
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import make as M
+from make import *
+
+def timber(name='beam', col=(.052, .034, .024), scan_='weathered_planks', size=1.6, **k): return mat(name, col, scan_, size, rough=.6, dirt=.45, sat=.6, **k)
+def stroke(q, x, z, s, lines, m, y): # a character out of brush strokes: (x0, z0, x1, z1, how thick) in a square of 1 x 1
+    for i, (x0, z0, x1, z1, w) in enumerate(lines):
+        d = np.array([x1 - x0, z1 - z0]); d = d / np.linalg.norm(d); n = np.array([-d[1], d[0]]) * w / 2; a, b = np.array([x0, z0]) - d * w * .3, np.array([x1, z1]) + d * w * .3; P = lambda p: (x + (p[0] - .5) * s, y - i * .0012, z + p[1] * s); q.quad(P(a - n * 1.1), P(b - n * .8), P(b + n * .8), P(a + n * 1.1), m)
+YAMA = [(.5, .92, .5, .12, .11), (.12, .60, .12, .12, .10), (.88, .60, .88, .10, .10), (.12, .13, .88, .13, .10)]; KAWA = [(.18, .90, .10, .08, .10), (.5, .84, .5, .16, .10), (.86, .92, .86, .05, .11)]; KI = [(.06, .68, .94, .68, .085), (.5, .96, .5, .02, .10), (.46, .62, .08, .18, .075), (.54, .62, .94, .18, .085)]; OO = [(.06, .64, .94, .64, .085), (.5, .96, .47, .62, .10), (.47, .62, .36, .32, .09), (.36, .32, .10, .06, .075), (.52, .58, .66, .28, .09), (.66, .28, .94, .05, .085)]
+def blossom(q, x, z, r, m, core, y): # the crest with five petals
+    for k in range(5):
+        a = math.pi / 2 + k * math.tau / 5; f = lambda t, s: (x + (math.cos(a) * t - math.sin(a) * s) * r, y, z + (math.sin(a) * t + math.cos(a) * s) * r); q.quad(f(.06, 0), f(.55, -.33), f(.92, -.22), f(.80, 0), m).quad(f(.06, 0), f(.80, 0), f(.92, .22), f(.55, .33), m)
+    q.box(x - r * .10, x + r * .10, y - .003, y, z - r * .10, z + r * .10, core)
+def noren(q, x0, x1, z0, z1, m, n, y=-.16): # a curtain in n parts at a shop's door
+    q.rod((x0 - .08, y, z1), (x1 + .08, y, z1), .016, 'pole'); w = (x1 - x0) / n
+    for i in range(n): folds(q, x0 + i * w + .012, x0 + (i + 1) * w - .012, y + M.R.uniform(-.02, .02), z0 + M.R.uniform(-.02, .02), z1, m, .30, .022)
+def lattice(q, x0, x1, z0, z1, y, m, gap=.078, w=.030, bars=(.5,)): # thin upright laths before a window
+    n = max(1, round((x1 - x0) / gap)); [q.box(x0 + (i + .5) * (x1 - x0) / n - w / 2, x0 + (i + .5) * (x1 - x0) / n + w / 2, y - .035, y, z0, z1, m) for i in range(n)]; [q.box(x0, x1, y - .012, y + .01, z0 + (z1 - z0) * b - .018, z0 + (z1 - z0) * b + .018, m) for b in bars]
+def lantern(q, x, z, y, r=.17, h=.42, m='redpaper', rim='black'): # of paper, with ribs
+    n = 9; R_ = lambda t: r * (.62 + .38 * math.sin(math.pi * t) ** .55)
+    for i in range(n): q.drum(x, y, z + h * i / n, z + h * (i + 1) / n, R_(i / n), m, 16, R_((i + 1) / n))
+    q.drum(x, y, z - .035, z + .005, r * .62, rim, 16).drum(x, y, z + h - .005, z + h + .035, r * .62, rim, 16)
+def japan(w, h, seed):
+    begin(w, h, seed); base('white_plaster_rough_01', 2.6, .5); timber(); timber('pole', (.17, .115, .066)); mat('deep', (.030, .021, .016), 'weathered_planks', 1.4, rough=.6, dirt=.3, sat=.4); mat('daub', (.50, .40, .27), 'white_plaster_rough_02', 2.4, much=.55, dirt=.7, sat=.4); mat('lime', (.72, .70, .64), 'white_plaster_rough_01', 2.6, much=.40, dirt=.7, sat=.3); mat('stones', (.27, .265, .25), 'coral_stone_wall', 2.2, bump=.8, dirt=.8, sat=.2); mat('shoji', (.70, .67, .58), mask=.33, dirt=.15); mat('indigo', (.028, .050, .125), 'rough_linen', .8, dirt=.2); mat('rust', (.36, .075, .035), 'rough_linen', .8, dirt=.2); mat('linen', (.62, .58, .48), 'rough_linen', .8, dirt=.2); mat('redpaper', (.58, .055, .035), rough=.6, dirt=.1, glow=.12); mat('gold', (.45, .29, .07), rough=.35, metal=.5, dirt=.3); return Made()
+def machiya(): # two wooden town houses: one hides behind its lattice, the other sells tea and sweets
+    q = japan(12, 3.0, 71); q.box(0, 12, -.55, .0, -.05, .02, 'stones'); hole(q, 'daub', [(.35, .30, 2.95, 2.0), (3.72, .04, 1.75, 2.26), (6.45, .04, 5.1, 2.45)], .6)
+    q.box(.35, 3.30, .18, .20, .30, 2.30, 'glass').box(.35, 3.30, .150, .165, .30, 2.30, 'shoji'); lattice(q, .30, 3.35, .28, 2.32, -.10, 'deep', .074, .030, (.34, .72)); q.box(.22, 3.43, -.17, .02, .16, .29, 'beam').box(.22, 3.43, -.17, .02, 2.31, 2.43, 'beam').box(.22, .33, -.15, .02, .16, 2.43, 'beam').box(3.32, 3.43, -.15, .02, .16, 2.43, 'beam')
+    q.box(3.72, 5.47, .33, .35, .04, 2.3, 'shoji'); [lattice(q, 3.74 + i * .87, 4.58 + i * .87, .62, 2.16, .30, 'beam', .105, .022, (.33, .66)) or q.box(3.74 + i * .87, 4.58 + i * .87, .25 + .03 * i, .32, .06, .62, 'beam').box(3.74 + i * .87, 3.80 + i * .87, .24 + .03 * i, .33, .04, 2.2, 'beam').box(4.52 + i * .87, 4.58 + i * .87, .24 + .03 * i, .33, .04, 2.2, 'beam').box(3.74 + i * .87, 4.58 + i * .87, .24 + .03 * i, .33, 2.12, 2.24, 'beam') for i in range(2)]; noren(q, 3.80, 5.40, 1.62, 2.24, 'indigo', 3); blossom(q, 4.60, 1.92, .20, 'lime', 'indigo', -.215)
+    q.box(6.45, 11.55, 1.9, 1.95, 0, 2.6, 'wood').box(6.45, 11.55, .1, 1.95, 2.42, 2.5, 'beam'); q.box(6.6, 9.1, .10, .60, .04, .80, 'pole').box(6.55, 9.15, .05, .65, .80, .85, 'wood'); [q.box(6.68 + i * .31, 6.94 + i * .31, .12, .34, .86, .86 + M.R.uniform(.08, .20), M.R.choice(('linen', 'rust', 'green', 'pink', 'cream'))) for i in range(8)]
+    for k, z in enumerate((.9, 1.28, 1.66)): q.box(9.6, 11.4, 1.45, 1.9, z - .03, z, 'pole'); [q.drum(9.75 + i * .22, 1.62, z, z + M.R.uniform(.14, .24), .075, M.R.choice(('indigo', 'terra', 'cream', 'green', 'teal')), 12, .06) for i in range(8)]
+    noren(q, 6.6, 11.4, 1.86, 2.40, 'rust', 6, -.12); [stroke(q, 7.0 + i * .8, 1.94, .40, c, 'lime', -.178) for i, c in ((0, YAMA), (1, KAWA), (4, KI), (5, OO))]; blossom(q, 9.0, 2.13, .19, 'lime', 'rust', -.178); [q.box(x, x + 1.35, -.62, -.24, .36, .41, 'pole').box(x + .1, x + .16, -.6, -.26, 0, .36, 'pole').box(x + 1.19, x + 1.25, -.6, -.26, 0, .36, 'pole').box(x + .12, x + 1.23, -.60, -.26, .41, .425, 'redpaper') for x in (9.75,)]
+    for x in (.06, 3.56, 5.62, 6.30, 11.66, 11.94): q.box(x - .075, x + .075, -.06, .1, 0, 3.0, 'beam')
+    q.box(0, 12, -.07, .1, 2.60, 2.74, 'beam').box(0, 12, -.045, .1, .02, .16, 'stones').box(0, 6, -.05, 0, 2.90, 3.0, 'beam').box(6, 12, -.05, 0, 2.90, 3.0, 'beam'); [lantern(q, x, 2.02, -.34) for x in (5.78, 11.8)]; plantpot(5.95, -.30, 0, 1, .8); plantpot(3.62, -.30, 0, 0, .75); spout(q, 6.02, 0, 3.0, 'bronze'); q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.6)
+def machiya_up(): # above it: plaster between dark posts, slits like the bars of a cage, sliding windows with a rail
+    q = japan(12, 2.7, 72); hole(q, 'lime', [(.55, .85, 2.1, 1.05), (3.35, .85, 2.1, 1.05), (6.6, .55, 4.8, 1.5)], .3)
+    for x in (.55, 3.35): q.box(x, x + 2.1, .12, .14, .85, 1.90, 'glass').box(x, x + 2.1, .10, .115, .85, 1.90, 'shoji'); n = 13; [q.box(x + (i + .5) * 2.1 / n - .045, x + (i + .5) * 2.1 / n + .045, -.02, .07, .85, 1.90, 'lime') for i in range(n)]; q.box(x - .05, x + 2.15, -.04, .02, .78, .85, 'lime').box(x - .05, x + 2.15, -.04, .02, 1.90, 1.97, 'lime')
+    q.box(6.6, 11.4, .16, .18, .55, 2.05, 'glass')
+    for i in range(4): a = 6.6 + i * 1.2; q.box(a, a + 1.2, .135, .15, .55, 2.05, 'shoji') if i != 2 else None; q.box(a, a + .05, .08, .15, .55, 2.05, 'beam').box(a + 1.15, a + 1.2, .08, .15, .55, 2.05, 'beam').box(a, a + 1.2, .08, .15, .55, .62, 'beam').box(a, a + 1.2, .08, .15, 1.98, 2.05, 'beam'); lattice(q, a + .05, a + 1.15, .62, 1.98, .13, 'beam', .28, .016, (.25, .5, .75))
+    rail(q, 6.55, 11.45, -.22, .42, .55, 'beam', .30, 'beam'); q.box(6.5, 11.5, -.26, .05, .36, .44, 'beam')
+    for x in (0, 3.0, 6.0): q.box(x - .07, x + .07, -.045, .05, 0, 2.7, 'beam')
+    q.box(0, 12, -.055, .05, 0, .13, 'beam').box(0, 12, -.055, .05, 2.46, 2.60, 'beam').box(0, 12, -.045, .05, 2.60, 2.7, 'lime').box(0, 6, -.04, .05, .56, .66, 'beam'); q.put((-1, 0, 1), (-1, 0, 1)); return dict(much=.7)
+def temple(): # round pillars, white between them, green bars, a door with fittings of gold
+    q = japan(12, 3.9, 73); mat('shu', (.44, .062, .028), 'PaintedPlaster017', 2.4, much=.7, dirt=.55, rough=.45); mat('roku', (.030, .115, .070), rough=.5, dirt=.4); q.box(0, 12, .05, .07, 0, 3.9, 'lime')
+    for x in (0, 3, 6, 9): q.drum(x, 0, .0, 3.9, .19, 'shu', 24); q.drum(x, 0, 0, .14, .24, 'stones', 24); q.drum(x, 0, 3.05, 3.12, .197, 'gold', 24)
+    for z, h, d in ((.18, .20, .14), (1.02, .16, .11), (2.86, .20, .15), (3.52, .20, .13)): q.box(0, 12, -d, .06, z, z + h, 'shu')
+    for x in (0, 3): q.box(x + .45, x + 2.55, .0, .05, 1.18, 2.86, 'dark'); lattice(q, x + .45, x + 2.55, 1.18, 2.86, .0, 'roku', .098, .052, (.5,)); q.box(x + .37, x + .46, -.05, .05, 1.18, 2.86, 'shu').box(x + 2.54, x + 2.63, -.05, .05, 1.18, 2.86, 'shu')
+    for k, x in enumerate((6, 9)):
+        q.box(x + .30, x + 2.70, .02, .05, .38, 2.86, 'glass').box(x + .30, x + 2.70, .005, .018, 1.10, 2.80, 'shoji')
+        for i in range(4): a = x + .30 + i * .6; q.box(a, a + .6, -.02 - .001 * (i % 2), .02, .38, 1.14, 'shu').box(a + .08, a + .52, -.03, -.018, .48, 1.0, 'deep').box(a + .001, a + .045, -.035, .02, .38, 2.74, 'shu').box(a + .555, a + .599, -.035, .02, .38, 2.74, 'shu').box(a + .001, a + .599, -.036, .02, 2.74, 2.855, 'shu'); lattice(q, a + .045, a + .555, 1.14, 2.74, .0, 'shu', .125, .020, (.16, .33, .5, .66, .83)); [q.box(a + u, a + u + .10, -.045 - .003 * (i % 2), -.034, z, z + .10, 'gold') for u in (.0, .50) for z in (.42, 1.06, 2.70)]
+    for x in np.arange(.75, 12, 1.5): q.box(x - .10, x + .10, -.12, .06, 3.12, 3.24, 'shu').box(x - .20, x + .20, -.16, .06, 3.24, 3.36, 'lime').box(x - .30, x + .30, -.18, .06, 3.36, 3.50, 'shu')
+    q.box(0, 12, -.24, .06, 0, .10, 'stones'); q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.4)
+def shoji(): # paper that glows in the evening, a floor of boards before it, sliding shutters at one side
+    q = japan(9, 2.9, 74); q.box(0, 9, .20, .22, .45, 2.9, 'lime'); q.box(0, 9, .20, .5, 0, .45, 'dark'); q.box(0, 9, -1.0, .2, .38, .45, 'pole'); [q.box(i * .1125, i * .1125 + .006, -1.0, .2, .449, .452, 'deep') for i in range(80)]; [q.drum(x, -.9, 0, .38, .07, 'stones', 12) for x in (1.5, 4.5, 7.5)]
+    for i in range(8):
+        a = .10 + i * 1.10; b = a + 1.08; q.box(a, b, .14 + .03 * (i % 2), .155 + .03 * (i % 2), .50, 2.26, 'shoji'); y = .13 + .03 * (i % 2); q.box(a, a + .042, y - .03, y + .01, .46, 2.30, 'beam').box(b - .042, b, y - .03, y + .01, .46, 2.30, 'beam').box(a, b, y - .03, y + .01, .46, .54, 'beam').box(a, b, y - .03, y + .01, 2.24, 2.30, 'beam'); lattice(q, a + .04, b - .04, .54, 2.24, y + .01, 'beam', .25, .012, (.143, .286, .43, .57, .715, .857)); i in (0, 5) and q.box(a + .04, b - .04, y - .012, y + .012, .54, .98, 'deep')
+    q.box(0, 9, -.02, .2, 2.30, 2.40, 'beam').box(0, 9, -.02, .2, .44, .50, 'beam'); [q.box(x - .07, x + .07, -.03, .2, .45, 2.9, 'beam') for x in (0, 3, 6)]; q.box(0, 9, -.03, .2, 2.72, 2.9, 'beam'); [lantern(q, x, 1.86, -.45, .13, .34, 'linen') for x in (1.5, 7.5)]; [q.line([(x, -.45, 2.2), (x, -.45, 2.9)], .006, 'black') for x in (1.5, 7.5)]; q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.35)
+def kawara(): # a roof of clay: rows of round tiles over flat ones, each course lies on the next
+    begin(4, 4, 75); base(); mat('clay', (.56, .56, .56), 'brushed_concrete_03', 1.7, mask=1, much=.8, grey=True, bump=.2, dirt=.6, rough=.4); mat('clay2', (.47, .47, .47), 'dirty_concrete', 1.4, mask=1, much=.8, grey=True, bump=.2, dirt=.6, rough=.4); q = Made(); n, c = 14, 14; w, h = 4 / n, 4 / c
+    for i in range(n):
+        for k in range(c):
+            x, z = i * w, k * h; t = M.R.uniform(-.004, .004); m = 'clay2' if M.R.random() < .22 else 'clay'; f = [(x + w * u, .035 - .030 * abs(math.cos(math.pi * u)) ** 1.5) for u in np.linspace(.16, .84, 6)]
+            for (a, y0), (b, y1) in zip(f, f[1:]): q.quad((a, y0 - .030 + t, z), (b, y1 - .030 + t, z), (b, y1 + t, z + h), (a, y0 + t, z + h), m).quad((a, y0 + .0, z - .004), (b, y1 + .0, z - .004), (b, y1 - .030 + t, z), (a, y0 - .030 + t, z), m)
+            m = 'clay2' if M.R.random() < .22 else 'clay'; r = [(x + w * .205 * math.cos(a), -.050 * math.sin(a) - .012) for a in np.linspace(math.pi, 0, 9)]
+            for (a, y0), (b, y1) in zip(r, r[1:]): q.quad((a, y0 * 1.28 - .008, z), (b, y1 * 1.28 - .008, z), (b, y1, z + h), (a, y0, z + h), m).quad((a, y0, z - .004), (b, y1, z - .004), (b, y1 * 1.28 - .008, z), (a, y0 * 1.28 - .008, z), m)
+    q.box(0, 4, .06, .07, 0, 4, 'dark'); q.put((-1, 0, 1), (-1, 0, 1)); return dict(much=.8)
+# ---- the fairground: nobody has painted it for years
+def ball(q, x, y, z, r, m, n=12, flat=1.): # flat: how deep it is
+    k = max(4, n // 2); at = lambda i, j: (x + r * math.sin(math.pi * i / k) * math.cos(j / n * math.tau), y + flat * r * math.sin(math.pi * i / k) * math.sin(j / n * math.tau), z - r * math.cos(math.pi * i / k)); [q.quad(at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), m) for i in range(k) for j in range(n)]
+def bear(q, x, y, z, s, m, belly='cream'): # a toy to be won
+    ball(q, x, y, z + .20 * s, .17 * s, m); ball(q, x, y - .10 * s, z + .19 * s, .105 * s, belly); ball(q, x, y - .02 * s, z + .46 * s, .135 * s, m); [ball(q, x + k * .105 * s, y, z + .575 * s, .05 * s, m, 10) for k in (-1, 1)]; [ball(q, x + k * .17 * s, y - .05 * s, z + .27 * s, .062 * s, m, 10) for k in (-1, 1)]; [ball(q, x + k * .115 * s, y - .13 * s, z + .055 * s, .072 * s, m, 10) for k in (-1, 1)]; ball(q, x, y - .125 * s, z + .43 * s, .055 * s, belly, 10); ball(q, x, y - .175 * s, z + .45 * s, .02 * s, 'black', 8); [ball(q, x + k * .05 * s, y - .13 * s, z + .50 * s, .017 * s, 'black', 8) for k in (-1, 1)]
+def fair(w, h, seed): begin(w, h, seed); base('peeling_painted_wall', 2.2, .9, 'peeling_painted_wall'); [mat(n, c, 'peeling_painted_wall', 1.6, much=.75, sat=.15, dirt=.9, rough=.55) for n, c in (('fred', (.40, .045, .035)), ('fcream', (.60, .53, .40)), ('fblue', (.045, .12, .30)), ('fyellow', (.58, .37, .05)), ('fgreen', (.05, .22, .13)), ('fpurple', (.115, .055, .19)))]; timber(); mat('board', (.16, .125, .095), 'weathered_planks', 1.8, dirt=.7, sat=.7); mat('bulb', (.95, .78, .48), mask=.6, glow=.5, dirt=0); mat('deadbulb', (.20, .19, .17), dirt=.2); mat('plush1', (.55, .20, .28), 'rough_linen', .5, dirt=.3); mat('plush2', (.10, .24, .42), 'rough_linen', .5, dirt=.3); mat('plush3', (.42, .27, .12), 'rough_linen', .5, dirt=.3); mat('plush4', (.50, .46, .38), 'rough_linen', .5, dirt=.3); mat('duck', (.72, .48, .05), rough=.45, dirt=.3); return Made()
+def bulbs(q, a, b, n, y=-.10): [ball(q, a[0] + (b[0] - a[0]) * (i + .5) / n, y, a[1] + (b[1] - a[1]) * (i + .5) / n, .038, 'deadbulb' if M.R.random() < .3 else 'bulb', 8) for i in range(n)]
+def booth(): # ducks to shoot at, rings to throw, popcorn
+    q = fair(12, 3.2, 81); q.box(0, 12, 1.7, 1.75, 0, 3.2, 'board').box(0, 12, -.1, 1.75, 2.62, 2.66, 'board').box(0, 12, -.4, 1.75, -.05, 0, 'board'); T = (('fred', 'SHOOTING GALLERY'), ('fblue', 'RING TOSS'), ('fyellow', 'POPCORN'))
+    for k, (c, t) in enumerate(T):
+        x = k * 4.0; [q.box(x + u - .07, x + u + .07, -.07, .07, 0, 3.2, 'fcream') for u in (.07, 3.93)]; q.box(x, x + .03, 0, 1.75, 0, 3.2, 'board'); n = 14
+        for i in range(n): a = x + .14 + i * 3.72 / n; q.box(a, a + 3.72 / n, -.02, .02, 0, .93, c if i % 2 else 'fcream')
+        q.box(x + .05, x + 3.95, -.12, .42, .93, .985, 'board'); q.box(x + .02, x + 3.98, -.10, -.04, 2.62, 3.2, c).box(x + .02, x + 3.98, -.13, -.04, 2.58, 2.64, 'fcream').box(x + .02, x + 3.98, -.13, -.04, 3.14, 3.2, 'fcream'); word(t, x + 2.0, 2.78, .28, 'fcream' if c != 'fyellow' else 'fred', -.115, 3.3); bulbs(q, (x + .1, 3.17), (x + 3.9, 3.17), 13, -.15); bulbs(q, (x + .1, 2.61), (x + 3.9, 2.61), 13, -.15)
+        for i in range(9): a = x + .1 + i * .422; q.quad((a, -.06, 2.60), (a + .42, -.06, 2.60), (a + .33, -.07, 2.40), (a + .09, -.07, 2.40), c if i % 2 else 'fcream')
+    for z in (1.18, 1.55, 1.92): # tin ducks on rails
+        q.box(.2, 3.8, 1.25, 1.29, z - .03, z, 'steel')
+        for i in range(9):
+            if M.R.random() < .22: continue
+            a = .4 + i * .40; ball(q, a, 1.2, z + .085, .085, 'duck', 10, .4); ball(q, a - .075, 1.2, z + .185, .05, 'duck', 10, .5); q.box(a - .155, a - .115, 1.18, 1.21, z + .172, z + .195, 'fred')
+    [q.drum(.9 + i * 1.05, .15, .985, 1.02, .05, 'dark', 10).rod((.9 + i * 1.05, .15, 1.0), (.95 + i * 1.05, .75, 1.16), .022, 'dark') for i in range(3)]
+    for i in range(7): bear(q, .5 + i * .5, 1.45, 2.02, .82, ('plush1', 'plush2', 'plush3', 'plush4')[(i * 3) % 4])
+    for r in range(4): # bottles
+        for i in range(9): a = 4.75 + i * .31 + (r % 2) * .15; q.drum(a, .75 + r * .24, .75 + r * .10, .99 + r * .10, .042, ('green', 'terra', 'fgreen')[(i + r) % 3], 10).drum(a, .75 + r * .24, .99 + r * .10, 1.10 + r * .10, .042, ('green', 'terra', 'fgreen')[(i + r) % 3], 10, .014)
+    q.box(4.5, 7.6, .6, 1.6, .55, .75, 'board'); [bear(q, 4.45 + (i % 6) * .62, 1.45, 1.30 + (i // 6) * .62, .98, ('plush2', 'plush4', 'plush1', 'plush3', 'plush1')[(i * 2) % 5]) for i in range(12)]; [q.line([(4.9 + i * .5 + math.cos(k / 10 * math.tau) * .09, -.0 + .10 * math.sin(k / 10 * math.tau) + .12, 1.0) for k in range(11)], .009, 'fred') for i in range(5)]
+    q.box(8.5, 10.4, .10, .62, .985, 1.06, 'fred').box(8.5, 10.4, .10, .62, 1.92, 2.05, 'fred').box(8.52, 10.38, .12, .13, 1.06, 1.92, 'glass'); [q.box(a, a + .05, .09, .14, 1.06, 1.92, 'fcream') for a in (8.5, 10.35)]; [ball(q, M.R.uniform(8.6, 10.3), .105, 1.06 + M.R.random() ** 1.6 * .42, M.R.uniform(.022, .034), 'cream' if M.R.random() < .7 else 'fyellow', 7) for _ in range(420)]; word('FRESH  -  HOT', 9.45, 1.945, .085, 'fcream', .085)
+    for i in range(4): a = 10.75 + i * .27; q.box(a, a + .17, .10, .26, .985, 1.22, 'fcream').box(a + .05, a + .12, .095, .10, .985, 1.22, 'fred')
+    [q.box(8.4 + i * .5, 8.75 + i * .5, 1.55, 1.69, z, z + .02, 'steel') for i in range(6) for z in (1.4, 1.8)]; [q.drum(8.55 + i * .33, 1.6, z, z + .16, .05, M.R.choice(('fred', 'fblue', 'cream', 'fgreen')), 10, .06) for i in range(9) for z in (1.42, 1.82)]; q.put((-1, 0, 1), (0,)); return dict(floor=True, much=1.)
+def ghost(): # the ghost train: in at one door, out at the other
+    q = fair(12, 6.4, 82); mat('night', (.055, .035, .085), 'wood_planks_grey', 2.2, much=.9, sat=.1, dirt=.9); mat('bone', (.55, .52, .42), 'peeling_painted_wall', 1.4, much=.6, sat=.1, dirt=.9); mat('slime', (.10, .30, .06), rough=.35, dirt=.5); mat('moon', (.62, .52, .24), 'peeling_painted_wall', 1.2, much=.5, sat=.2, dirt=.6); mat('eye', (.95, .16, .03), mask=.6, glow=.9, dirt=0); hole(q, 'night', [(1.0, 0, 2.6, 2.7), (8.4, 0, 2.6, 2.7), (5.35, 3.9, 1.3, 1.5)], .5)
+    for x in (1.0, 8.4): # doors that swing, a face on them
+        q.box(x, x + 2.6, .35, .42, 0, 2.7, 'fred').box(x + 1.27, x + 1.33, .32, .36, 0, 2.7, 'dark'); ball(q, x + 1.3, .33, 1.62, .62, 'bone', 24, .22); [ball(q, x + 1.3 + s * .25, .20, 1.68, .17, 'dark', 14, .3) for s in (-1, 1)]; [ball(q, x + 1.3 + s * .25, .15, 1.68, .045, 'eye', 10, .5) for s in (-1, 1)]; q.quad((x + 1.22, .17, 1.38), (x + 1.38, .17, 1.38), (x + 1.30, .17, 1.52), (x + 1.30, .17, 1.52), 'dark'); [q.box(x + 1.0 + i * .10, x + 1.08 + i * .10, .16, .22, 1.02, 1.22, 'bone') for i in range(6)]
+        q.box(x - .22, x, -.14, .1, 0, 2.95, 'fpurple').box(x + 2.6, x + 2.82, -.14, .1, 0, 2.95, 'fpurple').box(x - .22, x + 2.82, -.16, .1, 2.7, 3.05, 'fpurple'); bulbs(q, (x - .11, .3), (x - .11, 2.8), 9, -.17); bulbs(q, (x + 2.71, .3), (x + 2.71, 2.8), 9, -.17); bulbs(q, (x - .1, 2.88), (x + 2.7, 2.88), 10, -.19); [q.box(x + u - .04, x + u + .04, -1.5, .5, 0, .05, 'steel') for u in (.75, 1.85)]
+    q.box(3.9, 8.1, -.12, .02, 1.1, 2.6, 'fcream').box(4.0, 8.0, -.14, -.11, 1.2, 2.5, 'fpurple'); word('ENTER', 6, 1.98, .34, 'fyellow', -.155); word('IF YOU DARE', 6, 1.48, .27, 'fcream', -.155, 3.6)
+    ball(q, 2.3, -.02, 5.0, .85, 'moon', 28, .10); [ball(q, 2.3 + a, -.09, 5.0 + b, r, 'fcream', 12, .15) for a, b, r in ((-.3, .2, .16), (.25, -.25, .22), (.1, .45, .10))]
+    for x, z, s in ((3.6, 5.5, .55), (8.3, 5.6, .7), (9.8, 4.9, .5), (1.3, 3.8, .45), (10.9, 5.7, .4)): [q.quad((x, -.05, z), (x + k * .35 * s, -.05, z + .30 * s), (x + k * 1.0 * s, -.05, z + .12 * s), (x + k * .5 * s, -.05, z - .12 * s), 'dark') for k in (-1, 1)]; ball(q, x, -.05, z + .02, .10 * s, 'dark', 10)
+    q.box(3.4, 8.6, -.22, .0, 3.1, 3.82, 'fred').box(3.35, 8.65, -.24, .0, 3.06, 3.14, 'fcream').box(3.35, 8.65, -.24, .0, 3.78, 3.86, 'fcream'); word('GHOST TRAIN', 6, 3.27, .46, 'fcream', -.24, 4.8); bulbs(q, (3.4, 3.82), (8.6, 3.82), 18, -.26); bulbs(q, (3.4, 3.10), (8.6, 3.10), 18, -.26)
+    q.box(5.35, 6.65, .3, .32, 3.9, 5.4, 'glass'); [q.box(5.35 + i * .62, 5.41 + i * .62, .22, .30, 3.9, 5.4, 'bone') for i in range(3)]; q.box(5.35, 6.65, .22, .3, 4.62, 4.68, 'bone'); [q.box(x, x + .7, -.06, -.02, 3.9, 5.4, 'fgreen') for x in (4.55, 6.75)]; [q.quad((5.2, -.09, z), (6.85, -.09, z + .25), (6.85, -.09, z + .45), (5.2, -.09, z + .2), 'board') for z in (4.1, 4.75)]
+    for i in range(34): x = i * .354 + M.R.uniform(-.05, .05); l = M.R.uniform(.12, .75); w = M.R.uniform(.09, .17); q.box(x, x + w, -.05, .0, 6.4 - l, 6.4, 'slime'); ball(q, x + w / 2, -.03, 6.4 - l, w * .56, 'slime', 8, .6)
+    q.put((-1, 0, 1), (0,)); return dict(floor=True, much=1.)
+def boards(): # upright boards, painted once
+    begin(4, 4, 83); base(); mat('p1', (.56, .56, .56), 'wood_planks_grey', 1.9, mask=1, much=1., grey=True, bump=.5, dirt=.8); mat('p2', (.48, .48, .48), 'weathered_planks', 1.7, mask=1, much=.9, grey=True, bump=.5, dirt=.9); mat('p3', (.66, .66, .66), 'peeling_painted_wall', 1.8, mask=1, much=.8, grey=True, bump=.4, dirt=.8); q = Made(); n = 22; w = 4 / n
+    for i in range(n): x = i * w; y = M.R.uniform(-.012, .012); q.box(x + .004, x + w - .004, y - .02, .05, 0, 4, M.R.choice(('p1', 'p1', 'p2', 'p3'))); [q.box(x + w * u - .008, x + w * u + .008, y - .024, y - .018, z, z + .016, 'dark') for u in (.3, .7) for z in (.42, 2.42)]
+    q.box(0, 4, .04, .06, 0, 4, 'dark'); q.put((-1, 0, 1), (-1, 0, 1)); return dict(much=.8)
+WALLS = dict(machiya=machiya, machiya_up=machiya_up, temple=temple, shoji=shoji, kawara=kawara, booth=booth, ghost=ghost, boards=boards)
+if __name__ == '__main__':
+    for name, f in WALLS.items():
+        if ONLY and name not in ONLY: continue
+        try: finish(name, **f())
+        except Exception as e: import traceback; traceback.print_exc(); print(name, 'FAILED', e, flush=True)
