@@ -3,12 +3,15 @@ const KIND = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array,
 
 /** The bytes of a file that sits in this page as text. The text is let go afterwards. */
 export async function bytes(name) {
-  const el = document.getElementById('file:' + name); if (!el) throw new Error('missing: ' + name); const text = el.textContent.trim();
-  try { return new Uint8Array(await (await fetch('data:application/octet-stream;base64,' + text)).arrayBuffer()); } // the quick way; some browsers have a limit for it
+  const el = document.getElementById('file:' + name); if (!el) throw new Error('missing: ' + name); const text = (el.content ?? el).textContent.trim();
+  if (Uint8Array.fromBase64) try { return Uint8Array.fromBase64(text); } catch { /* then the old way */ }
+  try { return new Uint8Array(await (await fetch('data:application/octet-stream;base64,' + text)).arrayBuffer()); } // quick in browsers from before autumn 2025, but the browser remembers the whole address; and some have a limit for it
   catch { const s = atob(text), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
 }
 export const text = (name) => document.getElementById('file:' + name).textContent;
-export async function picture(name) { return createImageBitmap(new Blob([await bytes(name)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
+/** Gives back the memory of these arrays at once; nobody may use them any more. Otherwise it would lie around until the browser cleans up, and after a world has opened that is 300 MB. */
+export const letGo = (...l) => { for (const a of l) try { (a.buffer ?? a).transfer?.(0); } catch { /* somebody holds it: then later */ } };
+export async function picture(name) { const b = await bytes(name), file = new Blob([b], { type: 'image/webp' }); letGo(b); return createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
 
 export async function unzip(b) {
   if (typeof DecompressionStream === 'function') return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -33,7 +36,7 @@ function inflate(src) { // RFC 1951, plain and slow
 }
 
 export async function unpack(raw) {
-  const d = await unzip(raw), size = new DataView(d.buffer, d.byteOffset).getUint32(4, true); if (String.fromCharCode(d[0], d[1], d[2], d[3]) !== 'HPK1') throw new Error('not one of our files');
+  const d = await unzip(raw); letGo(raw); const size = new DataView(d.buffer, d.byteOffset).getUint32(4, true); if (String.fromCharCode(d[0], d[1], d[2], d[3]) !== 'HPK1') throw new Error('not one of our files');
   const head = JSON.parse(new TextDecoder().decode(d.subarray(8, 8 + size))), out = {};
   for (const [name, a] of Object.entries(head.arrays)) {
     const b = d.subarray(8 + size + a.at, 8 + size + a.at + a.bytes);

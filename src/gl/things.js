@@ -1,4 +1,5 @@
 // Draws what people have built (world/things.js): signs that shine back, lit windows, cabins, houses of the city. And what lies on the road to be picked up.
+import { letGo } from '../core/pack.js';
 import { M, clamp01 } from '../core/math.js';
 import { LIGHT } from './light.glsl.js';
 import { SHADE_FS } from './plantfield.js';
@@ -51,9 +52,9 @@ export class ThingView {
     if (this.walls) gl.deleteTexture(this.walls); if (this.bumps) gl.deleteTexture(this.bumps); this.walls = this.bumps = this.have = null; this.stocked = [0, 0, 255, 1]; if (g.walls && !n) g.walls({ names: [], sizes: [] }, new Uint8Array(4), 0); if (!n && !sheets.length) return;
     const me = this.have = { key, n, sheets }, names = [...list, ...(n ? ['rooms', 'stores'] : []), ...sheets.map((s) => `props${s + 1}`)], w = this.fine || g.own ? 1024 : 512, t = this.walls = g.texture(w, w, { mips: true, repeat: true, layers: names.length, aniso: 8, squeeze: true }), c = document.createElement('canvas'), q = c.getContext('2d', { willReadFrequently: true }), read = async (im_, a, b) => { const im = await im_; c.width = a; c.height = b; q.imageSmoothingQuality = 'high'; q.clearRect(0, 0, a, b); q.drawImage(im, 0, 0, a, b); im.close?.(); return q.getImageData(0, 0, a, b).data; };
     const work = async () => {
-      if (n) { const at = list.map((x) => P.wall(x)), out = new Uint8Array(n * 65536), sizes = at.map((x) => x.size), p = list.indexOf('plain'); for (const A of new Set(at.map((x) => x.A))) { const d = await read(A.get('relief'), 2048, Math.ceil(A.meta.names.length / 8) * 256); at.forEach((x, l) => { if (x.A === A) for (let y = 0; y < 256; y++) for (let u = 0, o = l * 65536 + y * 256, i = (((x.i >> 3) * 256 + y) * 2048 + (x.i & 7) * 256) * 4; u < 256; u++, i += 4) out[o++] = d[i]; }); } if (this.have !== me) return;
+      if (n) { const at = list.map((x) => P.wall(x)), out = new Uint8Array(n * 65536), sizes = at.map((x) => x.size), p = list.indexOf('plain'); for (const A of new Set(at.map((x) => x.A))) { const d = await read(A.get('relief'), 2048, Math.ceil(A.meta.names.length / 8) * 256); at.forEach((x, l) => { if (x.A === A) for (let y = 0; y < 256; y++) for (let u = 0, o = l * 65536 + y * 256, i = (((x.i >> 3) * 256 + y) * 2048 + (x.i & 7) * 256) * 4; u < 256; u++, i += 4) out[o++] = d[i]; }); letGo(d); } if (this.have !== me) return;
         if (g.walls) g.walls({ names: list, sizes, plain: P.plain }, out, n); else { this.told = new Float32Array(256); sizes.forEach((s, l) => { this.told.set([s[2], s[3], s[4], s[5]], l * 4); this.told.set([s[0], s[1], 0, 0], 128 + l * 4); }); this.stocked = [n, n + 1, p < 0 ? 255 : p, P.plain]; if (this.fine) { const r = this.bumps = g.texture(256, 256, { mips: true, repeat: true, layers: n }), px = new Uint8Array(262144); for (let l = 0; l < n; l++) { for (let i = 0; i < 65536; i++) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = px[i * 4 + 3] = out[l * 65536 + i]; g.fill(r, px, 256, 256, l); } g.shrink(r); } } }
-      for (const [l, name] of names.entries()) { const d = await read(P.get(name), w, w); if (this.have !== me) return; g.fill(t, d, w, w, l); } g.shrink(t); };
+      for (const [l, name] of names.entries()) { const d = await read(P.get(name), w, w); if (this.have !== me) return; g.fill(t, d, w, w, l); letGo(d); } g.shrink(t); };
     this.coming = work().catch((e) => { console.error('walls', e); });
   }
   /** Among all these pictures the one with this sheet of furniture. */

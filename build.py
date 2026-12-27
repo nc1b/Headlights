@@ -90,11 +90,11 @@ def build():
     files = []
     for f in sorted(ASSETS.iterdir()):
         if f.suffix in ('.bin', '.webp', '.woff2'):
-            files.append(f'<script type="text/plain" id="file:{f.name}">{base64.b64encode(f.read_bytes()).decode()}</script>')
+            files.append(f'<template id="file:{f.name}">{base64.b64encode(f.read_bytes()).decode()}</template>')  # not <script>: Chrome keeps the text of those twice
     if len(list(ASSETS.glob('engine*.wasm'))) != 2:
         sys.exit('assets/engine.wasm or assets/engine-old.wasm is missing: run native/build.sh')
     for f in sorted(ASSETS.glob('*.wasm')):  # the drawing engine for browsers without WebGL (native/)
-        files.append(f'<script type="text/plain" id="file:{f.stem}.bin">{base64.b64encode(gzip.compress(f.read_bytes(), 9, mtime=0)).decode()}</script>')
+        files.append(f'<template id="file:{f.stem}.bin">{base64.b64encode(gzip.compress(f.read_bytes(), 9, mtime=0)).decode()}</template>')
     files.append(f'<script type="text/plain" id="file:softworker">{safe(join(SRC / "soft/worker.js"))}</script>')
     files.append(f'<script type="text/plain" id="file:cabinworker">{safe(join(SRC / "cockpit/worker.js"))}</script>')  # paints the cockpit (native/cabin.c)
     files.append(f'<script type="text/plain" id="file:worklet">{safe(join(SRC / "audio/worklet.js"))}</script>')  # the sound runs in a thread of its own

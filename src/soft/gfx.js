@@ -1,4 +1,5 @@
 // Stands in for src/gl/gl.js where a browser gives a page no WebGL. The scene draws as always; what it asks for is written down here as a list of orders and sent to the threads (crew.js), and what they send back is laid side by side on the canvas.
+import { letGo } from '../core/pack.js';
 import { GW, GH, BOTH } from './crew.js';
 import { UNIT } from '../gl/gl.js';
 import { restOf } from '../core/film.js';
@@ -49,7 +50,7 @@ export class SoftGfx {
   texture(w, h, { data = null, srgb = false, mips = false, layers = 0, depth = false, squeeze = false } = {}) { if (depth) return { id: 0, w, h }; const t = { id: this.id('t'), w, h, kind: 0, mips }; this.now.put(OP.TEX, t.id, w, h, layers || 1, (mips ? 1 : 0) + (squeeze ? 2 : 0), srgb ? 1 : 0); if (data) this.fill(t, data, w, h); return t; }
   fill(t, data, w, h, layer = 0) {
     let px = data; if (!ArrayBuffer.isView(data)) { const wide = data.width, high = data.height; let g = typeof data.getContext === 'function' && wide === t.w && high === t.h ? data.getContext('2d') : null; if (!g) { const c = document.createElement('canvas'); c.width = t.w; c.height = t.h; g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(data, 0, 0, t.w, t.h); } px = g.getImageData(0, 0, t.w, t.h).data; }
-    const n = t.w * t.h * 4; for (let at = 0; at < n; at += PIECE) { const k = Math.min(PIECE, n - at); this.now.put(OP.FILLPART, t.id, layer, at / 4, k / 4); this.now.raw(new Uint8Array(px.buffer, px.byteOffset + at, k)); if (this.now.n > PIECE / 4) this.flush(); }
+    const n = t.w * t.h * 4; for (let at = 0; at < n; at += PIECE) { const k = Math.min(PIECE, n - at); this.now.put(OP.FILLPART, t.id, layer, at / 4, k / 4); this.now.raw(new Uint8Array(px.buffer, px.byteOffset + at, k)); if (this.now.n > PIECE / 4) this.flush(); } if (px !== data) letGo(px);
   }
   shrink(t) { this.now.put(OP.MIPS, t.id); }
   bind(name, t) { this.units[UNIT[name]] = t.id ?? 0; }

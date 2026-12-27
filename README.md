@@ -10,7 +10,7 @@ A remake of [RallyBench](https://github.com/matthewthedude/rallybench), rebuilt 
 
 1. Open [`headlights.html`](headlights.html) here on GitHub and press the download arrow (*Download raw file*, top right).
 2. Double-click the file. It needs an up-to-date browser, but no graphics card. It is tested in Chrome's engine (Chrome, Edge, Chromebooks) and in Firefox; Safari should work too.
-3. That's all. The file is the whole game (62 MB, most of it scans of real ground, stones, leaves and walls) and starts without internet. It wants 1.5 to 2 GB of memory while it runs.
+3. That's all. The file is the whole game (62 MB, most of it scans of real ground, stones, leaves and walls) and starts without internet. While it runs it takes about 1 GB of memory on a small computer, up to 2 GB on one that has plenty.
 
 **The newest file is version 9, 27 December 2026.** The menu says at the bottom which one you have; if it says nothing there, the file is older. If your Downloads folder still holds an older `headlights.html`, the browser calls the new one `headlights (1).html`, so delete the old one first.
 
@@ -85,37 +85,37 @@ Hotels with neon along the beach, motels and shops behind them, glass towers dow
 
 ### Halogen City
 
-![A square at night: screens as tall as houses, theatre lights, yellow cabs, all of it mirrored in the wet street](docs/halogen.jpg)
+![A yellow cab in a street at night: screens as tall as houses, a neon sign of a hotel, theatre lights, all of it mirrored in the wet street](docs/halogen.jpg)
 
 Towers of limestone, glass and bronze, and in the middle of them a square full of screens. Around it brick blocks with fire escapes, brownstones with their steps, water tanks on the roofs. Trains run on a railway above the street, steam comes out of the ground, and every third car is a cab.
 
 ### Blossom Pass
 
-![A mountain road at dusk under cherry trees in flower, a red gate across it, stone lanterns that glow](docs/blossom.jpg)
+![A mountain road at dusk under cherry trees in flower: a car that looks folded out of paper drives through a red gate, a stone lantern glows](docs/blossom.jpg)
 
 Red gates across a mountain road, a village of wood and paper with lanterns, a pagoda above the trees, a white mountain behind it all. Petals fall like snow and fly up behind your car.
 
 ### Wonderland
 
-![The entrance to a fairground at night: a clown's face as tall as a house, the road runs through its mouth](docs/wonderland.jpg)
+![The entrance to a fairground at night: a clown's face as tall as a house, and out of its mouth comes an ice cream van](docs/wonderland.jpg)
 
 It closed years ago. The lights still go on, the wheel still turns, the carousel still plays its waltz, a little out of tune, and a train still runs over the wooden coaster, across the road. Now and then somebody stands at the roadside with a balloon.
 
 ### Candlewick
 
-![A village street in deep snow at dusk: timber-framed houses, a light in every window, garlands across the road](docs/candlewick.jpg)
+![A fire engine in a village street in deep snow: timber-framed houses, lights in the windows, garlands and stars across the road](docs/candlewick.jpg)
 
 Timber-framed houses, a market round a tree full of lamps, a church, and cabins that glide over the roofs on a rope. The road is snow, too: brake early.
 
 ### Dusty Mile
 
-![A highway town in the evening: a diner of chrome, signs with neon arrows, a dinosaur, water towers against the red sky](docs/dusty.jpg)
+![A hot rod with flames on its sides leaves the filling station of a highway town, behind it a water tower, a motel sign and table mountains in the evening](docs/dusty.jpg)
 
 A diner, a motel, a garage, a cinema under the open sky, oil pumps that nod, a dinosaur that was meant to bring in tourists, and something that crashed here once.
 
 ### Nordlys Ring
 
-![A race track at night: a stand full of people, floodlights on tall masts, the pits, green northern lights](docs/nordlys.jpg)
+![A blue race car at night between two stands full of people, green northern lights above](docs/nordlys.jpg)
 
 Kerbs, gravel, walls of tyres, stands full of people, pits, floodlights, balloons, and the northern lights above. Whatever roads the code gives it become a track, wide enough to overtake wherever you dare.
 
@@ -157,7 +157,7 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 
 ## Change everything
 
-* **21 cars**, from a rally car to a fire engine: paint, finish, patterns, numbers, rims, lamps, horns, a duck for the roof, and tuning. The VARG R4 of RallyBench too: other colours, other stripes, your number on the door.
+* **21 cars**, from a rally car to a fire engine, an ice cream van and a pickup on wheels as tall as a child: paint, finish, patterns, numbers, rims, lamps, horns, a duck for the roof, and tuning. The VARG R4 of RallyBench too: other colours, other stripes, your number on the door.
 * **You**: body, face, hair, hats, clothes, height. Among them the helmet and the race suit of RallyBench's driver, in your colours.
 * **The world**: the leader of a room turns land, weather, roads, monsters, gravity, grip, fog and the text on the signs, for everybody.
 * **Every land looks different, from the stones at the road to the horizon**: moss, needles and fallen leaves, stumps and boulders, all from scans of real ones, heather on the moor, fords in the bog, dead trees where a fire was; wooded hills, snow peaks and table mountains with their own ridges and shadows, farms, open sea on one side and a skyline on the other, under clouds that were photographed, and a printed map with contour lines for each of its million worlds.
@@ -169,7 +169,9 @@ Arrow keys or **WASD** drive, **Space** is the handbrake, **L** lights, **K** hi
 
 ![Four people beside a rally car: a driver with helmet, someone in a field jacket, someone in dungarees with a cowboy hat, a skeleton with a pumpkin for a head](docs/people.jpg)
 
-![The start page: a driver beside a white rally car at the kerb in front of a hotel, evening sun](docs/start.jpg)
+![The start page: a driver beside a white rally car in a mountain village, paper lanterns across the road](docs/start.jpg)
+
+Behind the menu there is another place at every start.
 
 ## Weak computers, and browsers without 3D
 

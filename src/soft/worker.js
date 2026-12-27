@@ -7,6 +7,6 @@ self.onmessage = ({ data: m }) => {
     else if (m.wipe) { if (ill) begin(); else core.wipe(); }
     else if (m.mem) self.postMessage({ mem: core.x.memory.buffer.byteLength, used: core.x.inUse() >>> 0 }); // for the tests
     else if (m.port) { ports[m.side] = m.port; m.port.onmessage = ({ data: b }) => { try { if (!ill) core.beside(m.side, b); } catch { /* then without it */ } spare[m.side] = b; }; }
-    else if (!ill) { const t = performance.now(), px = core.run(m.list, m.bytes, m.size, m.back); if (!px) return; for (const k of [0, 1]) if (ports[k]) { const b = core.edge(k, spare[k]); spare[k] = null; if (b) ports[k].postMessage(b, [b]); } self.postMessage({ n: m.n, px, ms: performance.now() - t, more: core.more }, [px]); }
+    else if (!ill) { const t = performance.now(), px = core.run(m.list, m.bytes, m.size, m.back); if (!px) { self.postMessage({ list: m.list }, [m.list]); return; } for (const k of [0, 1]) if (ports[k]) { const b = core.edge(k, spare[k]); spare[k] = null; if (b) ports[k].postMessage(b, [b]); } self.postMessage({ n: m.n, px, ms: performance.now() - t, more: core.more, list: m.list }, [px, m.list]); /* the list goes back as well: it is used again */ }
   } catch (e) { ill = true; self.postMessage({ bad: String(e?.message ?? e) }); }
 };
