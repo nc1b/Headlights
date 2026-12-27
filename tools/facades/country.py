@@ -109,7 +109,51 @@ def boards(): # upright boards, painted once
     begin(4, 4, 83); base(); mat('p1', (.56, .56, .56), 'wood_planks_grey', 1.9, mask=1, much=1., grey=True, bump=.5, dirt=.8); mat('p2', (.48, .48, .48), 'weathered_planks', 1.7, mask=1, much=.9, grey=True, bump=.5, dirt=.9); mat('p3', (.66, .66, .66), 'peeling_painted_wall', 1.8, mask=1, much=.8, grey=True, bump=.4, dirt=.8); q = Made(); n = 22; w = 4 / n
     for i in range(n): x = i * w; y = M.R.uniform(-.012, .012); q.box(x + .004, x + w - .004, y - .02, .05, 0, 4, M.R.choice(('p1', 'p1', 'p2', 'p3'))); [q.box(x + w * u - .008, x + w * u + .008, y - .024, y - .018, z, z + .016, 'dark') for u in (.3, .7) for z in (.42, 2.42)]
     q.box(0, 4, .04, .06, 0, 4, 'dark'); q.put((-1, 0, 1), (-1, 0, 1)); return dict(much=.8)
-WALLS = dict(machiya=machiya, machiya_up=machiya_up, temple=temple, shoji=shoji, kawara=kawara, booth=booth, ghost=ghost, boards=boards)
+# ---- the village in the snow
+def alpine(w, h, seed): begin(w, h, seed); base('white_plaster_rough_02', 2.4, .6); mat('wall2', (.60, .60, .60), 'white_plaster_rough_02', 2.2, mask=1, much=.5, grey=True, bump=.4, dirt=.6); timber('beam', (.070, .040, .024), size=1.3); timber('plank', (.20, .115, .060), size=1.5); mat('sandstone', (.42, .33, .22), 'coral_stone_wall', 2.0, dirt=.7, sat=.7, bump=.6); [mat(n, c, 'PaintedPlaster017', 1.4, dirt=.5, rough=.5) for n, c in (('sgreen', (.045, .13, .075)), ('sred', (.33, .045, .035)), ('sblue', (.07, .15, .26)))]; mat('fir', (.030, .085, .035), 'rough_linen', .25, dirt=.2, bump=1.); mat('bow', (.52, .035, .03), rough=.5, dirt=.1); mat('snow', (.82, .85, .90), mask=.6, dirt=0); mat('light', (1., .80, .45), mask=.6, glow=.9, dirt=0); mat('ggold', (.62, .42, .10), rough=.3, metal=.6, dirt=.1); return Made()
+def diagonal(q, a, b, w, m='beam', y=-.05): d = np.subtract(b, a); d = d / np.linalg.norm(d); n = np.array([-d[1], d[0]]) * w / 2; P = lambda p, k, yy: (p[0] + n[0] * k, yy, p[1] + n[1] * k); a, b = np.array(a, float), np.array(b, float); q.quad(P(a, -1, y), P(b, -1, y), P(b, 1, y), P(a, 1, y), m).quad(P(a, 1, y), P(b, 1, y), P(b, 1, .02), P(a, 1, .02), m).quad(P(b, -1, y), P(a, -1, y), P(a, -1, .02), P(b, -1, .02), m)
+def garland(q, x0, x1, z, sag=.16, n=9, y=-.10): # fir with lights in it
+    P = [(x0 + (x1 - x0) * i / n, z - sag * 4 * (i / n) * (1 - i / n)) for i in range(n + 1)]
+    for (a, b), (c, d) in zip(P, P[1:]):
+        for k in range(5): u = k / 5; ball(q, a + (c - a) * u + M.R.uniform(-.02, .02), y, b + (d - b) * u + M.R.uniform(-.02, .02), M.R.uniform(.045, .07), 'fir', 7)
+        ball(q, (a + c) / 2, y - .055, (b + d) / 2 - .02, .024, 'light', 7)
+def fach(): # two floors of timber frame, small windows with shutters, boxes with fir and snow in them
+    q = alpine(10, 5.8, 91); w = [(x, z + .95, .95, 1.25) for z in (0, 2.9) for x in (.80, 3.28, 5.78, 8.26)]; hole(q, 'wall2', w, .22); C = ('sgreen', 'sred', 'sblue', 'sgreen')
+    for i, a in enumerate(w):
+        x, z, b, h = a; window(q, *a, 'white', (1, 2), .14, .05, sill=None, dress=('pair', 'none', 'sheer', 'none', 'left', 'pair', 'none', 'sheer')[i]); [shutter(q, x + (-.47 if s < 0 else b + .02), z - .02, .45, h + .04, C[i % 4], -.05) for s in (-1, 1)]; q.box(x - .10, x + b + .10, -.09, 0, z - .11, z, 'beam').box(x - .06, x + b + .06, -.06, 0, z + h, z + h + .09, 'beam')
+        if i % 3 != 1: q.box(x - .02, x + b + .02, -.26, -.07, z - .16, z - .0, 'plank'); [ball(q, x + .04 + k * .087, -.18, z + .03, .075, 'fir', 7) for k in range(11)]; [ball(q, x + .1 + k * .25, -.23, z + .07, .032, 'bow', 7) for k in range(4)]; q.box(x + .02, x + b - .02, -.22, -.12, z + .075, z + .10, 'snow')
+    for z in (0, 2.9):
+        q.box(0, 10, -.07, 0, z - .09, z + .11, 'beam').box(0, 10, -.06, 0, z + 2.62, z + 2.76, 'beam').box(0, 10, -.05, 0, z + .74, z + .86, 'beam')
+        for x in (0, 2.5, 5.0, 7.5): q.box(x - .09, x + .09, -.06, 0, z, z + 2.9, 'beam')
+        for x in (.18, 2.68, 5.18, 7.66): [diagonal(q, (x + .02 + k * 1.05, z + .12), (x + .02 + k * 1.05 + (.62 if k else -.0) - (0 if k else -.6), z + .74), .10) for k in (0, 1)]
+        for x in (2.5, 7.5): diagonal(q, (x + .10, z + 1.6), (x + .32, z + 2.62), .11); diagonal(q, (x - .10, z + 1.6), (x - .32, z + 2.62), .11)
+        for x in (0, 5.0): diagonal(q, (x + .09, z + .12), (x + .09, z + .12), .01) if 0 else None
+    q.put((-1, 0, 1), (-1, 0, 1)); return dict(much=.5)
+def fachshop(): # toys and a bakery behind small panes, light everywhere
+    q = alpine(12, 3.3, 92); w = [(.55, .62, 3.0, 1.75), (4.15, .05, 1.10, 2.35), (6.75, .05, 1.10, 2.35), (8.45, .62, 3.0, 1.75)]; hole(q, 'wall2', w, .55); q.box(0, 12, -.12, 0, 0, .52, 'sandstone')
+    for k, x in enumerate((.55, 8.45)):
+        f = ('sred', 'sgreen')[k]; q.box(x, x + 3.0, .12, .13, .62, 2.37, 'glass'); [q.box(x + i * .6 - .022, x + i * .6 + .022, .06, .12, .62, 2.37, f) for i in range(6)]; [q.box(x, x + 3.0, .07, .12, z - .02, z + .02, f) for z in (.64, 1.20, 1.78, 2.35)]; q.box(x - .12, x + 3.12, -.16, .02, .50, .62, f).box(x - .10, x, -.08, .05, .62, 2.40, f).box(x + 3.0, x + 3.10, -.08, .05, .62, 2.40, f).box(x - .16, x + 3.16, -.14, .05, 2.37, 2.52, f); q.box(x - .10, x + 3.10, -.20, -.02, .62, .66, 'snow')
+    mat('gift1', (.50, .05, .05), rough=.4, dirt=0); mat('gift2', (.06, .22, .12), rough=.4, dirt=0); mat('gift3', (.08, .16, .42), rough=.4, dirt=0); mat('bread', (.42, .22, .07), rough=.6, dirt=.1); mat('ginger', (.26, .11, .035), rough=.7, dirt=.1)
+    for i in range(7): x = .72 + i * .40; h = M.R.uniform(.16, .30); c = ('gift1', 'gift2', 'gift3', 'cream')[i % 4]; q.box(x, x + .28, -.0, .09, .66, .66 + h, c).box(x + .12, x + .16, -.006, .09, .66, .66 + h, 'ggold').box(x, x + .28, -.006, .09, .66 + h * .45, .66 + h * .45 + .035, 'ggold')
+    for i in range(5): x = .85 + i * .60; ball(q, x, .04, 1.36, .10, ('gift1', 'ggold', 'gift3', 'gift2', 'ggold')[i], 12); bear(q, x + .28, .04, 1.79, .52, ('ginger', 'cream', 'ginger', 'terra', 'cream')[i])
+    [ball(q, 8.62 + i * .34, .04, .76 + .02 * (i % 2), .13, 'bread', 12, .6) for i in range(9)]; [q.box(8.6 + i * .42, 8.9 + i * .42, .02, .08, 1.24, 1.32, 'bread') for i in range(7)]; [ball(q, 8.7 + i * .36, .05, 1.93, .10, 'ginger', 9, .3) for i in range(8)]
+    for k, (x, f) in enumerate(((4.15, 'sred'), (6.75, 'sgreen'))): q.box(x, x + 1.1, .30, .36, .05, 2.4, f); [q.box(x + u, x + u + .36, .285, .30, z, z + h, 'plank') for u in (.14, .60) for z, h in ((.2, .62), (.95, .30))]; q.box(x + .14, x + .96, .28, .30, 1.42, 2.2, 'glass'); [q.box(x + u - .015, x + u + .015, .27, .30, 1.42, 2.2, f) for u in (.14, .55, .96)]; [q.drum(x + .55 + math.cos(t) * .24, .24, 1.75 + math.sin(t) * .24 - .05, 1.75 + math.sin(t) * .24 + .05, .062, 'fir', 8) for t in np.linspace(0, 6.28, 18)[:-1]]; ball(q, x + .55, .17, 1.50, .06, 'bow', 9); [ball(q, x + .55 + math.cos(t) * .24, .17, 1.75 + math.sin(t) * .24, .022, 'light', 7) for t in np.linspace(0, 6.28, 9)[:-1]]; q.box(x - .10, x + 1.2, -.35, .0, 0, .08, 'sandstone')
+    for x, t, f in ((2.6, 'TOYS & TRAINS', 'sred'), (9.4, 'THE GINGERBREAD MAN', 'sgreen')): q.box(x - 2.1, x + 2.1, -.13, 0, 2.66, 3.06, f).box(x - 2.14, x + 2.14, -.15, 0, 2.62, 2.67, 'ggold').box(x - 2.14, x + 2.14, -.20, 0, 3.05, 3.13, 'snow'); word(t, x, 2.77, .25, 'ggold', -.145, 3.9)
+    for x in (.06, 5.75, 6.25, 11.94): q.box(x - .09, x + .09, -.08, .05, .5, 3.3, 'beam')
+    q.box(0, 12, -.09, .05, 3.14, 3.3, 'beam'); [garland(q, a, b, 2.60, .20) for a, b in ((.1, 2.9), (2.9, 5.7), (6.3, 9.1), (9.1, 11.9))]; [scan('potted_plant_04', x, -.32, 0, 40, .9) for x in (5.55, 6.45)]; q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.4)
+def church(): # rough walls, tall pointed windows of coloured glass
+    q = alpine(6, 8, 93); mat('rub', (.62, .62, .62), 'white_plaster_rough_01', 3.0, mask=1, much=.8, grey=True, bump=.6, dirt=1.); x, z, w, h = 2.2, 1.8, 1.6, 3.4; hole(q, 'rub', [(x, z, w, h + 1.5)], .5); n = 14
+    for s in (-1, 1): # the pointed arch: what is left beside it
+        P = [(x + w / 2 + s * (w / 2 - w * (1 - math.cos(t))), z + h + w * .92 * math.sin(t)) for t in np.linspace(0, math.pi / 3, n)]; top = z + h + 1.5
+        for (a, b), (c, d) in zip(P, P[1:]): e = x + (w if s > 0 else 0); q.quad(*(((a, 0, b), (e, 0, b), (e, 0, d), (c, 0, d)) if s > 0 else ((e, 0, b), (a, 0, b), (c, 0, d), (e, 0, d))), 'rub'); q.quad((a, 0, b), (a, .5, b), (c, .5, d), (c, 0, d), 'rub')
+        l = P[-1]; q.quad((min(l[0], x + w / 2 + s * w / 2), 0, l[1]), (max(l[0], x + w / 2 + s * w / 2), 0, l[1]), (max(l[0], x + w / 2 + s * w / 2), 0, top), (min(l[0], x + w / 2 + s * w / 2), 0, top), 'rub')
+        for (a, b), (c, d) in zip(P, P[1:]): q.quad((a - s * -.0, -.06, b), (a + s * .16, -.06, b), (c + s * .16, -.06, d + .06), (c, -.06, d), 'sandstone')
+        q.box(x + w / 2 + s * w / 2 - (.0 if s > 0 else .16), x + w / 2 + s * w / 2 + (.16 if s > 0 else 0), -.06, .0, z - .1, z + h, 'sandstone')
+    q.box(x - .2, x + w + .2, -.14, 0, z - .22, z - .08, 'sandstone').box(x - .16, x + w + .16, -.12, 0, z - .08, z - .04, 'snow'); G = [mat(f'gl{i}', c, mask=.30, rough=.2, dirt=0) for i, c in enumerate(((.42, .05, .04), (.05, .13, .42), (.45, .30, .04), (.05, .26, .10), (.30, .08, .30)))]; k = 0
+    for i in range(4):
+        for j in range(12): a, b = x + i * .4, z + j * .42; q.box(a, a + .4, .30, .32, b, b + .42, G[(i * 3 + j * 2 + (i ^ j)) % 5])
+    [q.box(x + i * .4 - .018, x + i * .4 + .018, .26, .30, z, z + h + 1.5, 'dark') for i in range(5)]; [q.box(x, x + w, .27, .30, z + j * .42 - .012, z + j * .42 + .012, 'dark') for j in range(12)]; q.box(-.45, .45, -.42, 0, 0, 6.2, 'rub').quad((-.45, -.42, 6.2), (.45, -.42, 6.2), (.45, 0, 7.0), (-.45, 0, 7.0), 'snow'); q.box(0, 6, -.10, 0, 0, .5, 'sandstone').box(0, 6, -.12, 0, 7.7, 8, 'sandstone'); q.put((-1, 0, 1), (0,)); return dict(floor=True, much=.7)
+WALLS = dict(machiya=machiya, machiya_up=machiya_up, temple=temple, shoji=shoji, kawara=kawara, booth=booth, ghost=ghost, boards=boards, fach=fach, fachshop=fachshop, church=church)
 if __name__ == '__main__':
     for name, f in WALLS.items():
         if ONLY and name not in ONLY: continue
