@@ -60,14 +60,14 @@ function net(kind, d, straight) {
 }
 
 /** All roads of a world. `natural(x, y)` is the height of the land without any roads; `troll` the centre line of the original stage. */
-export function makeRoads(world, natural, troll, straight) {
+export function makeRoads(world, natural, troll, straight, wide = 1) { // wide: how much wider than usual
   const kind = ROAD_KINDS[world.roads], d = new Dice(world.seed + 1, world.roads, straight ? 7 : 3); let E, N;
   if (kind.shape === 'net') [E, N] = net(kind, d, straight);
   else {
     if (kind.shape === 'troll') { E = [edge(troll.x, troll.y, 3)]; E[0].given = troll; } else E = kind.shape === 'loop' ? loop(kind, d) : stage(kind, d);
     const e = E[0], l = e.n - 1; N = kind.shape === 'loop' ? [{ x: e.x[0], y: e.y[0] }] : [{ x: e.x[0], y: e.y[0] }, { x: e.x[l], y: e.y[l] }]; e.a = 0; e.b = N.length - 1; e.tree = true;
   }
-  for (const n of N) { n.ways = []; let z = 0; for (const [a, b] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]]) z += natural(n.x + a, n.y + b); n.z = z / 5; }
+  for (const e of E) e.half *= wide; for (const n of N) { n.ways = []; let z = 0; for (const [a, b] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]]) z += natural(n.x + a, n.y + b); n.z = z / 5; }
   E.forEach((e, i) => { e.id = i; N[e.a].ways.push({ e: i, end: 0, to: e.b }); if (!(e.loop && N.length === 1)) N[e.b].ways.push({ e: i, end: 1, to: e.a }); profile(e, N, natural, kind.shape === 'net', world, straight ? .28 : 1 /* a town is flat */); });
   for (const n of N) for (const w of n.ways) { const e = E[w.e]; w.head = w.end ? wrap(e.head[e.n - 1] + PI) : e.head[0]; } // which way a road leaves
   N.forEach((n, i) => { n.id = i; n.ways.sort((a, b) => a.head - b.head); }); return { nodes: N, edges: E, shape: kind.shape };

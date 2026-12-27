@@ -40,6 +40,8 @@ export class Gfx {
     if (k === gl.TEXTURE_2D_ARRAY) { if (raw) gl.texSubImage3D(k, 0, 0, 0, layer, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data); else gl.texSubImage3D(k, 0, 0, 0, layer, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data); }
     else if (raw) gl.texSubImage2D(k, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data); else gl.texSubImage2D(k, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
   }
+  /** Rows of numbers, four to a point, into a picture that programs read point by point. rows: each a whole number of rows long. */
+  numbers(t, rows) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); let y = 0; for (const r of rows) { const h = r.length / 4 / t.w; gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, t.w, h, gl.RGBA, gl.FLOAT, r); y += h; } }
   shrink(t) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + 15); gl.bindTexture(t.kind, t); gl.generateMipmap(t.kind); }
   /** From light to the screen: a cube of n x n x n colours; and the way back for greys, for what the wet road mirrors. */
   film(c, n, top) {
@@ -58,4 +60,4 @@ export class Gfx {
   draw(first, count, copies = 0, lines = false) { const gl = this.gl, k = lines ? gl.LINES : gl.TRIANGLES; if (copies) gl.drawElementsInstanced(k, count, gl.UNSIGNED_INT, first * 4, copies); else gl.drawElements(k, count, gl.UNSIGNED_INT, first * 4); this.draws++; this.tris += count / 3 * (copies || 1); }
 }
 /** Which picture sits where, for all programs. */
-export const UNIT = { uShadowMap: 0, uGroundTex: 1, uTex: 2, uTex2: 3, uNoise: 4, uWalls: 5, uDecal: 6, uRelief: 6, uFlora: 7, uFloraLight: 8, uSigns: 9, uPano: 10, uEnv: 11, uFilm: 12, uBack: 13, uUndo: 14, uCarpet: 15, uPhotoTex: 15, uPuff: 15 };
+export const UNIT = { uShadowMap: 0, uGroundTex: 1, uTex: 2, uTex2: 3, uNoise: 4, uWalls: 5, uDecal: 6, uRelief: 6, uFlora: 7, uFloraLight: 8, uSigns: 9, uPano: 10, uEnv: 11, uFilm: 12, uBack: 13, uUndo: 14, uCarpet: 15, uPhotoTex: 15, uPuff: 15, uKinds: 9 /* as uSigns, which is bound anew whenever it is needed */ };
