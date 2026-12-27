@@ -3,13 +3,14 @@ import { Dice, clamp, wrap, ease, M, V } from '../core/math.js';
 import { cleanCar, factory } from './looks.js';
 import { FOLK, POSE, lying, personOf } from './folk.js';
 import { Body } from './walk.js';
-import { KERB } from '../world/coast.js';
+import { KERB } from '../world/houses.js';
 
 /** What people drive here: car, colour, finish, wheels. */
 const DRIVE = [['Vesper', '#f4f0e6', 'Pearl', 'Turbine'], ['Kaze', '#12a7a0', 'Metallic', 'Mesh'], ['Low Tide', '#f08aa0', 'Candy', 'Wire'], ['Granite', '#1c1f24', 'Gloss', 'Blade'], ['Pip', '#f6c81e', 'Gloss', 'Steel'], ['Brawler', '#d8202a', 'Metallic', 'Torque'], ['Bongo', '#8fd6e4', 'Gloss', 'Moon'], ['Kaze', '#c3c8ce', 'Metallic', 'Blade'], ['Mulehide', '#2f7fc4', 'Metallic', 'Torque'], ['Vesper', '#f0661a', 'Metallic', 'Mesh'], ['Low Tide', '#38c0a6', 'Candy', 'Moon'], ['Patrol', '#f2f2ee', 'Gloss', 'Steel'],
   /* 12 */ ['Fare Game'], ['Brain Freeze'], ['Firecracker'], ['Red Carpet'], ['Ladder 9'], ['Origami', '#b9bdc2', 'Raw steel', 'Blade'], ['Photon', '#e9e6dc', 'Pearl', 'Turbine'], ['Granite', '#e9e6dc', 'Gloss', 'Steel'], ['Kaze', '#1d3f8f', 'Metallic', 'Rally'], ['Brawler', '#17181b', 'Gloss', 'Torque'], ['Mulehide', '#7a1f1b', 'Satin', 'Steel'], ['Last Ride', '#2a2d31', 'Gloss', 'Moon'], ['Pip', '#d8452e', 'Gloss', 'Steel'], ['Bongo', '#e9e6dc', 'Gloss', 'Moon'], ['Fare Game', '#2f7d5a', 'Gloss', 'Moon'], ['Granite', '#5b6349', 'Satin', 'Steel']]; // those without a colour look as they come from the factory (looks.js)
 /** Who parks and who drives where; whoever is named more often is seen more often. */
-const FLEET = { coast: { kerb: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 1, 3, 5, 6, 7, 12, 17, 18, 14], lane: [0, 1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 12, 13, 17, 18, 15, 1, 3, 7] } }, STEP = 2, CRUISE = 11.5, rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), OFF = { head: 0, tail: 0, brake: 0, left: 0, right: 0, blink: 0 };
+const FLEET = { coast: { kerb: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 1, 3, 5, 6, 7, 12, 17, 18, 14], lane: [0, 1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 12, 13, 17, 18, 15, 1, 3, 7] },
+  town: { kerb: [12, 12, 12, 3, 19, 20, 21, 22, 23, 7, 5, 6, 24, 25, 26, 27, 1, 17, 11, 9], lane: [12, 12, 12, 12, 12, 12, 12, 26, 3, 19, 20, 21, 11, 13, 15, 16, 17, 24, 7, 22, 0] } }, STEP = 2, CRUISE = 11.5, rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), OFF = { head: 0, tail: 0, brake: 0, left: 0, right: 0, blink: 0 };
 /** How many real cars at once, how far they go before a simple one stands in for them, how far those can be seen: for the four levels of detail; our own engine takes fewer. */
 const MUCH = [[8, 40, 120], [14, 60, 150], [22, 85, 190], [34, 120, 240]], OWN = [[4, 26, 80], [7, 40, 105], [10, 55, 130], [16, 75, 160]];
 

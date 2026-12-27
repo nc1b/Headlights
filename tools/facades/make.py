@@ -15,7 +15,7 @@ def begin(w, h, seed=1, sky=1.0):
     wd = bpy.data.worlds.new('sky'); S.world = wd; wd.use_nodes = True; t = wd.node_tree; bg = t.nodes['Background']; bg.inputs['Color'].default_value = (.93, .97, 1.05, 1); g = t.nodes.new('ShaderNodeNewGeometry'); x = t.nodes.new('ShaderNodeSeparateXYZ'); m = t.nodes.new('ShaderNodeMapRange'); inv = t.nodes.new('ShaderNodeMath'); inv.operation = 'MULTIPLY'; inv.inputs[1].default_value = -1
     for k, v in (('From Min', -.4), ('From Max', .9), ('To Min', .30 * sky), ('To Max', 1.62 * sky)): m.inputs[k].default_value = v
     t.links.new(g.outputs['Incoming'], x.inputs[0]); t.links.new(x.outputs['Z'], inv.inputs[0]); t.links.new(inv.outputs[0], m.inputs['Value']); t.links.new(m.outputs[0], bg.inputs['Strength'])
-    c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; o = bpy.data.objects.new('c', c); o.location = (w / 2, -30, h / 2); o.rotation_euler = (math.pi / 2, 0, 0); S.collection.objects.link(o); S.camera = o; c.ortho_scale = max(w, h); px = 1280; S.render.resolution_x = px if w >= h else round(px * w / h); S.render.resolution_y = px if h > w else round(px * h / w)
+    c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; o = bpy.data.objects.new('c', c); o.location = (w / 2, -30, h / 2); o.rotation_euler = (math.pi / 2, 0, 0); S.collection.objects.link(o); S.camera = o; c.ortho_scale = max(w, h); px = 1280; S.render.resolution_x = px if w >= h else round(px * w / h / 2) * 2; S.render.resolution_y = px if h > w else round(px * h / w / 2) * 2
 
 # ---- surfaces
 def picture(path, plain=False): im = bpy.data.images.load(str(path), check_existing=True); im.colorspace_settings.name = 'Non-Color' if plain else 'sRGB'; return im

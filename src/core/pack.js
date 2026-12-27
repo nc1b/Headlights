@@ -44,5 +44,7 @@ export async function unpack(raw) {
   return { meta: head.meta, ...out };
 }
 export const pack = async (name) => unpack(await bytes(name));
+/** Several albums as one shelf: a picture by its name; for a wall in which album it is, where in there, and what is known about it. */
+export const shelf = (albums) => { const where = new Map(), walls = new Map(); for (const A of albums) { for (const n of A.names) if (n !== 'relief') where.set(n, A); A.meta.names.forEach((n, i) => walls.set(n, { A, i, size: A.meta.sizes[i] })); } return { get: (n) => where.get(n).get(n), wall: (n) => walls.get(n), plain: albums[0].meta.plain }; };
 /** Many pictures in one file (tools/facades/pack.py): { meta, names, get(name) }: each is only opened when somebody asks for it. */
 export async function album(name) { const d = await bytes(name), size = new DataView(d.buffer, d.byteOffset).getUint32(4, true); if (String.fromCharCode(d[0], d[1], d[2], d[3]) !== 'HPP1') throw new Error('not one of our files'); const head = JSON.parse(new TextDecoder().decode(d.subarray(8, 8 + size))), at = 8 + size, files = new Map(head.files.map(([n, a, b]) => [n, new Blob([d.slice(at + a, at + a + b)], { type: 'image/webp' })])); return { meta: head.meta, names: head.files.map(([n]) => n), get: (n) => createImageBitmap(files.get(n), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) }; }
